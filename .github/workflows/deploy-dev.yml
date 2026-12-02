@@ -1,17 +1,23 @@
 name: Deploy to dev (manual)
 
-# DRAFT. Manual only, so nothing deploys by accident. It needs the EKS secrets
-# below, which are not set in this repository yet (CC-1282).
+# Manual only. Needs EKS secrets on this repository (same names as CityCatalyst):
+#   AWS_ACCESS_KEY_ID_EKS_DEV_USER
+#   AWS_SECRET_ACCESS_KEY_EKS_DEV_USER
+#   EKS_DEV_NAME
 on:
   workflow_dispatch:
     inputs:
       image_tag:
-        description: "Image tag to deploy, usually a commit SHA already pushed to GHCR"
+        description: "App image tag already in GHCR (usually a commit SHA)"
         required: true
       namespace:
         description: "Kubernetes namespace"
         required: true
         default: "default"
+      run_migrate:
+        description: "Run DB migrations before rollout"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -24,10 +30,9 @@ jobs:
       AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID_EKS_DEV_USER }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY_EKS_DEV_USER }}
       EKS_DEV_NAME: ${{ secrets.EKS_DEV_NAME }}
-      # Inputs go through env, not straight into the script, so a crafted value
-      # cannot inject shell commands.
       IMAGE_TAG: ${{ inputs.image_tag }}
       NAMESPACE: ${{ inputs.namespace }}
+      RUN_MIGRATE: ${{ inputs.run_migrate }}
     steps:
       - uses: actions/checkout@v4
 
@@ -49,13 +54,33 @@ jobs:
           fi
 
       - name: Connect to the cluster
-        # Same region as the CityCatalyst dev deployment.
         run: aws eks update-kubeconfig --name "$EKS_DEV_NAME" --region us-east-1
 
-      - name: Apply manifests
-        run: kubectl apply -f k8s/dev/ -n "$NAMESPACE"
+      - name: Apply infrastructure manifests
+        run: |
+          kubectl apply -f k8s/dev/db-configmap.yml -n "$NAMESPACE"
+          kubectl apply -f k8s/dev/db-pvc.yml -n "$NAMESPACE"
+          kubectl apply -f k8s/dev/db.yml -n "$NAMESPACE"
+          kubectl apply -f k8s/dev/core-identity.yml -n "$NAMESPACE"
+          kubectl apply -f k8s/dev/ingress.yml -n "$NAMESPACE"
+          # identity-secrets must already exist (see k8s/dev/secret.example.yml).
 
-      - name: Roll out the requested image
+      - name: Wait for identity database
+        run: |
+          kubectl rollout status deployment/identity-db -n "$NAMESPACE" --timeout=180s
+
+      - name: Run migrations
+        if: env.RUN_MIGRATE == 'true'
+        run: |
+          kubectl delete job identity-migrate-manual -n "$NAMESPACE" --ignore-not-found
+          cat k8s/dev/migrate.yml \
+            | sed "s/generateName: identity-migrate-/name: identity-migrate-manual/" \
+            | sed "s|image: ghcr.io/open-earth-foundation/core-identity-service:latest-migrate|image: ghcr.io/open-earth-foundation/core-identity-service:${IMAGE_TAG}-migrate|" \
+            | kubectl apply -f - -n "$NAMESPACE"
+          kubectl wait --for=condition=complete job/identity-migrate-manual \
+            -n "$NAMESPACE" --timeout=180s
+
+      - name: Roll out the app image
         run: |
           kubectl set image deployment/core-identity \
             core-identity="ghcr.io/open-earth-foundation/core-identity-service:${IMAGE_TAG}" \

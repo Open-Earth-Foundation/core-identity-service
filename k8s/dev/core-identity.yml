@@ -1,18 +1,8 @@
-# DRAFT dev manifests for core-identity-service. Not applied to any cluster.
-#
-# Open questions (see CC-1282):
-# - Namespace: omitted here. The deploy workflow passes one with -n, the same
-#   way CityCatalyst uses "default".
-# - Ingress: not included. The dev ingress is shared and lives in the
-#   CityCatalyst repo (k8s/cc-ingress.yml). Which paths this service owns is
-#   undecided.
-# - Database: no database settings yet. The health-only service does not use
-#   one. Add a Secret and env entries when the identity database exists.
-# - Image pull: assumes the GHCR package is readable by the cluster.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: core-identity
+  namespace: default
   labels:
     app: core-identity
 spec:
@@ -31,14 +21,40 @@ spec:
         runAsGroup: 1001
       containers:
         - name: core-identity
-          # The deploy workflow replaces this with the exact commit tag.
+          # deploy-dev.yml replaces this with the commit tag.
           image: ghcr.io/open-earth-foundation/core-identity-service:latest
+          imagePullPolicy: Always
           ports:
             - containerPort: 3000
           securityContext:
             allowPrivilegeEscalation: false
-          # trailingSlash is on, so the path needs the trailing slash. Without
-          # it the probe gets a 308 redirect.
+          envFrom:
+            - configMapRef:
+                name: identity-db-configmap
+            - secretRef:
+                name: identity-secrets
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: PORT
+              value: "3000"
+            - name: HOSTNAME
+              value: "0.0.0.0"
+            - name: PUBLIC_ORIGIN
+              value: "https://identity.openearth.dev"
+            - name: OAUTH_ISSUER
+              value: "https://identity.openearth.dev"
+            - name: TOTP_ISSUER
+              value: "OpenEarth Identity"
+            # Same SES endpoint as CityCatalyst develop.
+            - name: SMTP_HOST
+              value: "email-smtp.us-east-1.amazonaws.com"
+            - name: SMTP_PORT
+              value: "587"
+            - name: SMTP_SECURE
+              value: "false"
+            - name: SMTP_FROM
+              value: "identity@openearth.dev"
           readinessProbe:
             httpGet:
               path: /api/health/
@@ -62,6 +78,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: core-identity
+  namespace: default
   labels:
     app: core-identity
 spec:

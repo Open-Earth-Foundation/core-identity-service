@@ -26,3 +26,13 @@ COPY --from=build --chown=1001:1001 /app/.next/static ./.next/static
 USER 1001:1001
 EXPOSE 3000
 CMD ["node", "server.js"]
+
+# Migration image: sequelize-cli + migration files (not shipped in release).
+FROM deps AS migrate
+ENV NODE_ENV=production
+COPY .sequelizerc ./
+COPY config ./config
+COPY migrations ./migrations
+COPY package.json ./
+CMD ["npm", "run", "db:migrate"]
+
