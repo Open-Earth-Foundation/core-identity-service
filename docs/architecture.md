@@ -1008,9 +1008,12 @@ sequenceDiagram
 
 ### 8.7 User deletion
 
-**Status: Planned** (CC-1284). The identity record goes first, so the user
-cannot sign in again even if the CityCatalyst step fails and has to be
-retried.
+**Status: In progress** (CC-1284). Identity exposes
+`DELETE /api/internal/users/{sub}` (service credential,
+`IDENTITY_SERVICE_CLIENTS`). CityCatalyst calls it first, then deletes
+memberships/tokens and the local `User` row. The identity record goes first,
+so the user cannot sign in again even if the CityCatalyst step fails and has
+to be retried.
 
 ```mermaid
 sequenceDiagram
