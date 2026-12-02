@@ -28,7 +28,13 @@ export default class TwoFactorService {
     secret: string,
   ): Promise<boolean> {
     try {
-      const result = await verify({ token, secret });
+      // otplib v13 defaults epochTolerance to 0 (exact step only). Allow ±1
+      // period so slight phone/server clock skew does not reject valid codes.
+      const result = await verify({
+        token: token.replace(/\s+/g, ""),
+        secret,
+        epochTolerance: 30,
+      });
       return result.valid;
     } catch (error) {
       logger.error({ err: String(error) }, "Failed to verify 2FA token");
