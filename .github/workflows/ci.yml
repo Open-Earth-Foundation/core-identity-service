@@ -89,11 +89,23 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push image
+      - name: Build and push app image
         uses: docker/build-push-action@v6
         with:
           context: .
+          target: release
           push: ${{ env.PUBLISH == 'true' }}
           tags: |
             ghcr.io/open-earth-foundation/core-identity-service:${{ github.sha }}
             ghcr.io/open-earth-foundation/core-identity-service:latest
+
+      - name: Build and push migrate image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: migrate
+          push: ${{ env.PUBLISH == 'true' }}
+          tags: |
+            ghcr.io/open-earth-foundation/core-identity-service:${{ github.sha }}-migrate
+            ghcr.io/open-earth-foundation/core-identity-service:latest-migrate
+

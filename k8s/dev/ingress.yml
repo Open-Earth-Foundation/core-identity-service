@@ -1,0 +1,29 @@
+# Dedicated Identity host (multi-app IdP). Requires DNS A/ALIAS for
+# identity.openearth.dev → the shared/dev ingress load balancer, plus a TLS
+# certificate (cert-manager or a pre-created secret).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: identity-ingress
+  namespace: default
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "2m"
+    # Uncomment if the cluster uses cert-manager:
+    # cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - identity.openearth.dev
+      secretName: identity-openearth-dev-tls
+  rules:
+    - host: identity.openearth.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: core-identity
+                port:
+                  number: 3000
