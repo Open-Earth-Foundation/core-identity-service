@@ -31,8 +31,8 @@ spec:
           envFrom:
             - configMapRef:
                 name: identity-db-configmap
-            - secretRef:
-                name: identity-secrets
+          # Sensitive values are applied by deploy-dev.yml via
+          # `kubectl set env` from GitHub Actions secrets (same pattern as CC).
           env:
             - name: NODE_ENV
               value: "production"

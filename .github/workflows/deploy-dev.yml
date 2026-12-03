@@ -1,9 +1,6 @@
 name: Deploy to dev (manual)
 
-# Manual only. Needs EKS secrets on this repository (same names as CityCatalyst):
-#   AWS_ACCESS_KEY_ID_EKS_DEV_USER
-#   AWS_SECRET_ACCESS_KEY_EKS_DEV_USER
-#   EKS_DEV_NAME
+# Manual only. Needs EKS + app secrets on this repository (see docs/deploy-dev.md).
 on:
   workflow_dispatch:
     inputs:
@@ -37,8 +34,17 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Check inputs and secrets
+        env:
+          IDENTITY_ENCRYPTION_KEY: ${{ secrets.IDENTITY_ENCRYPTION_KEY }}
+          CSRF_SECRET: ${{ secrets.CSRF_SECRET }}
+          OAUTH_SIGNING_KEY: ${{ secrets.OAUTH_SIGNING_KEY }}
+          IDENTITY_SERVICE_CLIENTS: ${{ secrets.IDENTITY_SERVICE_CLIENTS }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
         run: |
-          for name in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY EKS_DEV_NAME; do
+          for name in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY EKS_DEV_NAME \
+            IDENTITY_ENCRYPTION_KEY CSRF_SECRET OAUTH_SIGNING_KEY \
+            IDENTITY_SERVICE_CLIENTS SMTP_USER SMTP_PASSWORD; do
             if [ -z "${!name}" ]; then
               echo "::error::Secret for $name is not set in this repository."
               exit 1
@@ -63,7 +69,6 @@ jobs:
           kubectl apply -f k8s/dev/db.yml -n "$NAMESPACE"
           kubectl apply -f k8s/dev/core-identity.yml -n "$NAMESPACE"
           kubectl apply -f k8s/dev/ingress.yml -n "$NAMESPACE"
-          # identity-secrets must already exist (see k8s/dev/secret.example.yml).
 
       - name: Wait for identity database
         run: |
@@ -80,9 +85,33 @@ jobs:
           kubectl wait --for=condition=complete job/identity-migrate-manual \
             -n "$NAMESPACE" --timeout=180s
 
-      - name: Roll out the app image
+      - name: Roll out the app image and env from GitHub secrets
+        env:
+          IDENTITY_ENCRYPTION_KEY: ${{ secrets.IDENTITY_ENCRYPTION_KEY }}
+          CSRF_SECRET: ${{ secrets.CSRF_SECRET }}
+          OAUTH_SIGNING_KEY: ${{ secrets.OAUTH_SIGNING_KEY }}
+          IDENTITY_SERVICE_CLIENTS: ${{ secrets.IDENTITY_SERVICE_CLIENTS }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
         run: |
           kubectl set image deployment/core-identity \
             core-identity="ghcr.io/open-earth-foundation/core-identity-service:${IMAGE_TAG}" \
             -n "$NAMESPACE"
+          # Same pattern as CityCatalyst: secrets live in GitHub Actions and are
+          # pushed onto the Deployment with kubectl set env (no cluster Secret YAML).
+          kubectl set env deployment/core-identity \
+            IDENTITY_ENCRYPTION_KEY="$IDENTITY_ENCRYPTION_KEY" \
+            CSRF_SECRET="$CSRF_SECRET" \
+            "OAUTH_SIGNING_KEY=$OAUTH_SIGNING_KEY" \
+            IDENTITY_SERVICE_CLIENTS="$IDENTITY_SERVICE_CLIENTS" \
+            SMTP_USER="$SMTP_USER" \
+            SMTP_PASSWORD="$SMTP_PASSWORD" \
+            -n "$NAMESPACE"
           kubectl rollout status deployment/core-identity -n "$NAMESPACE" --timeout=180s
+
+      - name: Rollout diagnostics
+        if: failure()
+        run: |
+          # Avoid describe/logs/-o yaml: they can print env values set via set env.
+          kubectl get rs,pods -l app=core-identity -n "$NAMESPACE" -o wide || true
+          kubectl get events -n "$NAMESPACE" --sort-by=.lastTimestamp | grep 'core-identity' | tail -60 || true
