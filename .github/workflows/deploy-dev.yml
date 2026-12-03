@@ -68,7 +68,7 @@ jobs:
           kubectl apply -f k8s/dev/db-pvc.yml -n "$NAMESPACE"
           kubectl apply -f k8s/dev/db.yml -n "$NAMESPACE"
           kubectl apply -f k8s/dev/core-identity.yml -n "$NAMESPACE"
-          kubectl apply -f k8s/dev/ingress.yml -n "$NAMESPACE"
+          # kubectl apply -f k8s/dev/ingress.yml -n "$NAMESPACE"
 
       - name: Wait for identity database
         run: |
