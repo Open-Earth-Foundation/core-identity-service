@@ -1,0 +1,40 @@
+# One-shot schema migration. Uses the migrate image target (has sequelize-cli
+# + migration files). Create with:
+#   kubectl create job --from=cronjob/identity-migrate identity-migrate-manual
+# or apply after editing to a Job (below is a Job template).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: identity-migrate-
+  namespace: default
+  labels:
+    app: identity-migrate
+spec:
+  ttlSecondsAfterFinished: 86400
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app: identity-migrate
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: identity-migrate
+          # Same tag as the app image, migrate target pushed as …:<tag>-migrate
+          # or override in the deploy workflow.
+          image: ghcr.io/open-earth-foundation/core-identity-service:latest-migrate
+          imagePullPolicy: Always
+          envFrom:
+            - configMapRef:
+                name: identity-db-configmap
+          env:
+            - name: NODE_ENV
+              value: "production"
+          command: ["npm", "run", "db:migrate"]
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
