@@ -2,46 +2,75 @@
 
 Mirror the develop cutover on the test/staging stack before production.
 
-**Blocked on:** [CC-1335](https://linear.app/openearth/issue/CC-1335) (dev deploy) and preferably [CC-1337](https://linear.app/openearth/issue/CC-1337) (develop flag-on).
+**Topology decision (Option B):** dedicated staging IdP at
+`https://identity-test.openearth.dev` with its own Postgres
+(`identity-test-db`), separate from develop’s `identity.openearth.dev`.
+
+**Unblocked by:** [CC-1335](https://linear.app/openearth/issue/CC-1335) and
+[CC-1337](https://linear.app/openearth/issue/CC-1337).
 
 ## Preconditions
 
-- [ ] Develop identity is healthy and CC develop logs in via OIDC
-- [ ] Staging/test cluster and secrets store access available
-- [ ] Decision: shared non-prod cluster vs dedicated `citycatalyst-test` namespace
+- [x] Develop identity healthy; CC develop logs in via OIDC
+- [x] Shared/dev cluster access
+- [x] Decision: dedicated staging IdP (Option B)
 
 ## Deploy identity (staging)
 
-- [ ] Namespace / release name distinct from develop
-- [ ] Dedicated Postgres (not the develop identity DB)
-- [ ] Secrets: `DATABASE_*`, `IDENTITY_ENCRYPTION_KEY`, `CSRF_SECRET`, `OAUTH_SIGNING_KEY`, `IDENTITY_SERVICE_CLIENTS`, SMTP if used
-- [ ] Ingress / same-origin path strategy matches the agreed develop pattern
-- [ ] Health: `GET /api/health/` and `GET /.well-known/openid-configuration/`
+Manifests under `k8s/test/`.
+
+- [x] `identity-test-db` PVC + Deployment + Service + configmap
+- [x] `core-identity-test` Deployment + Service (`PUBLIC_ORIGIN` /
+      `OAUTH_ISSUER` = `https://identity-test.openearth.dev`)
+- [x] Host rule on shared ingress `default/ingress` for
+      `identity-test.openearth.dev` → `core-identity-test:3000`
+      (`k8s/test/ingress-patch.json`)
+- [x] DNS already pointed at shared ALB (same as other `*.openearth.dev`)
+- [x] Secrets via `kubectl set env`: `IDENTITY_ENCRYPTION_KEY`, `CSRF_SECRET`,
+      `OAUTH_SIGNING_KEY`, `IDENTITY_SERVICE_CLIENTS`, SMTP (copied from develop)
+- [x] Migrations: `k8s/test/migrate.yml`
+- [x] Health: `GET https://identity-test.openearth.dev/api/health/` → ok
 
 ## Register CC client
 
-- [ ] Create confidential OIDC client for staging CC (`redirect_uris`, logout URI)
-- [ ] Store `IDENTITY_CLIENT_ID` / `IDENTITY_CLIENT_SECRET` in staging CC secrets
-- [ ] Set `IDENTITY_ISSUER` / `NEXT_PUBLIC_IDENTITY_*` to the staging issuer
-- [ ] Set `IDENTITY_SERVICE_API_KEY` to match an `IDENTITY_SERVICE_CLIENTS` entry (for account delete)
+- [x] Confidential first-party OIDC client on **identity-test** for
+      `https://citycatalyst-test.openearth.dev`
+  - client_id: `k9ASFev9NsWchUXV2OVnl4AC`
+  - callback + `/{en,de,es,pt,fr}/auth/login/` post-logout URIs
+- [x] Live `cc-test-web-deploy` points at `identity-test.openearth.dev`
+- [x] GitHub secrets updated for redeploys (`IDENTITY_CLIENT_ID_TEST`,
+      `IDENTITY_CLIENT_SECRET_TEST`, `IDENTITY_SERVICE_API_KEY`)
+
+## User sync
+
+CC test already applied CC-1283 (no `password_hash`). Use the post-1283 copier:
+
+- [x] Script: `scripts/copy-users-post-1283.ts`
+- [x] Job: `k8s/test/copy-users-post-1283-job.yml`
+- [x] Applied 2026-12-08: **98 users** inserted into identity-test
+- [x] Staging bootstrap password set on those rows for smoke (change via
+      Identity account security / reset afterward)
 
 ## Enable login
 
-- [ ] Add `IDENTITY_SERVICE_LOGIN` to staging `NEXT_PUBLIC_FEATURE_FLAGS`
-- [ ] Run user sync / `db:copy-from-citycatalyst` (or documented staging seed) once
-- [ ] Apply CC-1283-class migration only after flag-on is verified
+- [x] `IDENTITY_SERVICE_LOGIN` on live `cc-test-web-deploy`
+- [ ] Bake Option B issuer into `.github/workflows/web-test.yml` (PR)
+- [x] CC-1283 already on test DB
 
 ## Smoke checklist
 
-- [ ] Login (password)
-- [ ] Login with 2FA (if enabled for a test user)
-- [ ] Logout / end_session returns to CC
-- [ ] Settings → Security opens identity account page
-- [ ] Password reset email (if SMTP configured)
-- [ ] Bearer / JWKS path if staging uses access tokens against CC APIs
-- [ ] Optional: one Playwright login smoke against staging URL
+- [ ] Login via https://citycatalyst-test.openearth.dev → identity-test
+- [ ] Logout / end_session returns to CC test login
+- [ ] Settings → Security opens identity-test account page
+- [ ] Optional: 2FA / password reset
 
 ## Rollback
 
-- [ ] Flag off + previous CC image documented
-- [ ] Identity release rollback / previous image tagged
+- Point `cc-test-web-deploy` back at `identity.openearth.dev` (or flag off)
+- Scale down / delete `core-identity-test` + `identity-test-db` if abandoning
+- Remove `identity-test.openearth.dev` host rule from shared ingress
+
+## Option A leftover
+
+An earlier shared-IdP client (`nQcRyW_…`) may still exist on develop Identity;
+safe to delete once smoke on Option B is green.

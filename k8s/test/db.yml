@@ -1,0 +1,71 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: identity-test-db
+  namespace: default
+  labels:
+    app: identity-test-db
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: identity-test-db
+  template:
+    metadata:
+      labels:
+        app: identity-test-db
+    spec:
+      volumes:
+        - name: postgres
+          persistentVolumeClaim:
+            claimName: identity-test-db-pvc
+      containers:
+        - name: postgresql
+          image: postgres:15
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: identity-test-db-configmap
+                  key: DATABASE_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                configMapKeyRef:
+                  name: identity-test-db-configmap
+                  key: DATABASE_PASSWORD
+            - name: POSTGRES_DB
+              valueFrom:
+                configMapKeyRef:
+                  name: identity-test-db-configmap
+                  key: DATABASE_NAME
+            - name: PGDATA
+              value: /var/lib/postgresql/pgdata
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "1024Mi"
+              cpu: "1000m"
+          volumeMounts:
+            - mountPath: /var/lib/postgresql/
+              name: postgres
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: identity-test-db
+  namespace: default
+  labels:
+    app: identity-test-db
+spec:
+  type: ClusterIP
+  selector:
+    app: identity-test-db
+  ports:
+    - protocol: TCP
+      port: 5432
+      targetPort: 5432

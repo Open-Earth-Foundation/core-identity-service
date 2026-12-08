@@ -1,0 +1,88 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: core-identity-test
+  namespace: default
+  labels:
+    app: core-identity-test
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: core-identity-test
+  template:
+    metadata:
+      labels:
+        app: core-identity-test
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+      containers:
+        - name: core-identity
+          # deploy workflow / kubectl set image replaces this with a SHA tag.
+          image: ghcr.io/open-earth-foundation/core-identity-service:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 3000
+          securityContext:
+            allowPrivilegeEscalation: false
+          envFrom:
+            - configMapRef:
+                name: identity-test-db-configmap
+          # Sensitive values are applied via `kubectl set env` (same pattern as develop).
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: PORT
+              value: "3000"
+            - name: HOSTNAME
+              value: "0.0.0.0"
+            - name: PUBLIC_ORIGIN
+              value: "https://identity-test.openearth.dev"
+            - name: OAUTH_ISSUER
+              value: "https://identity-test.openearth.dev"
+            - name: TOTP_ISSUER
+              value: "OpenEarth Identity (test)"
+            - name: SMTP_HOST
+              value: "email-smtp.us-east-1.amazonaws.com"
+            - name: SMTP_PORT
+              value: "587"
+            - name: SMTP_SECURE
+              value: "false"
+            - name: SMTP_FROM
+              value: "identity@openearth.dev"
+          readinessProbe:
+            httpGet:
+              path: /api/health/
+              port: 3000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/health/
+              port: 3000
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: core-identity-test
+  namespace: default
+  labels:
+    app: core-identity-test
+spec:
+  type: ClusterIP
+  selector:
+    app: core-identity-test
+  ports:
+    - port: 3000
+      targetPort: 3000
