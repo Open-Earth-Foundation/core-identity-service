@@ -1,0 +1,149 @@
+name: Deploy identity-test (main)
+
+# Same rules as CityCatalyst web-test.yml:
+# push to main → build/publish SHA image → auto-deploy identity-test.
+# Develop IdP stays on deploy-dev.yml (manual).
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "src/**"
+      - "migrations/**"
+      - "k8s/test/**"
+      - "package.json"
+      - "package-lock.json"
+      - "Dockerfile"
+      - ".github/workflows/deploy-test.yml"
+      - ".github/workflows/ci.yml"
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Existing GHCR tag to deploy (default: this commit SHA)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  pushToGHCR:
+    name: Build and push images
+    if: github.event_name == 'push' || inputs.image_tag == ''
+    runs-on: ubuntu-latest
+    outputs:
+      image_tag: ${{ steps.tag.outputs.image_tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve image tag
+        id: tag
+        run: echo "image_tag=${{ github.sha }}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push app image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: release
+          push: true
+          tags: |
+            ghcr.io/open-earth-foundation/core-identity-service:${{ github.sha }}
+            ghcr.io/open-earth-foundation/core-identity-service:main
+
+      - name: Build and push migrate image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: migrate
+          push: true
+          tags: |
+            ghcr.io/open-earth-foundation/core-identity-service:${{ github.sha }}-migrate
+            ghcr.io/open-earth-foundation/core-identity-service:main-migrate
+
+  deployToEKS:
+    name: Deploy to identity-test
+    needs: [pushToGHCR]
+    if: always() && (needs.pushToGHCR.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.image_tag != ''))
+    runs-on: ubuntu-latest
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID_EKS_DEV_USER }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY_EKS_DEV_USER }}
+      EKS_DEV_NAME: ${{ secrets.EKS_DEV_NAME }}
+      IMAGE_TAG: ${{ inputs.image_tag != '' && inputs.image_tag || needs.pushToGHCR.outputs.image_tag }}
+      IDENTITY_ENCRYPTION_KEY: ${{ secrets.IDENTITY_ENCRYPTION_KEY_TEST }}
+      CSRF_SECRET: ${{ secrets.CSRF_SECRET_TEST }}
+      OAUTH_SIGNING_KEY: ${{ secrets.OAUTH_SIGNING_KEY_TEST }}
+      IDENTITY_SERVICE_CLIENTS: ${{ secrets.IDENTITY_SERVICE_CLIENTS_TEST }}
+      SMTP_USER: ${{ secrets.SMTP_USER }}
+      SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check secrets and tag
+        run: |
+          for name in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY EKS_DEV_NAME \
+            IDENTITY_ENCRYPTION_KEY CSRF_SECRET OAUTH_SIGNING_KEY \
+            IDENTITY_SERVICE_CLIENTS SMTP_USER SMTP_PASSWORD IMAGE_TAG; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing $name (use *_TEST secrets for staging IdP)."
+              exit 1
+            fi
+          done
+          if ! [[ "$IMAGE_TAG" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "::error::image_tag has unexpected characters."
+            exit 1
+          fi
+
+      - name: Connect to the cluster
+        run: aws eks update-kubeconfig --name "$EKS_DEV_NAME" --region us-east-1
+
+      - name: Deploying identity-test
+        id: deploy
+        run: |
+          kubectl apply -f k8s/test/db-configmap.yml -n default
+          kubectl apply -f k8s/test/db-pvc.yml -n default
+          kubectl apply -f k8s/test/db.yml -n default
+          kubectl apply -f k8s/test/core-identity.yml -n default
+          # Shared mega-ingress: add host if missing (idempotent-ish).
+          if ! kubectl get ingress ingress -n default -o jsonpath='{.spec.rules[*].host}' | grep -q 'identity-test.openearth.dev'; then
+            kubectl patch ingress ingress -n default --type=json --patch-file k8s/test/ingress-patch.json
+          fi
+          kubectl rollout status deployment/identity-test-db -n default --timeout=180s
+
+          kubectl delete job identity-test-migrate-manual -n default --ignore-not-found
+          cat k8s/test/migrate.yml \
+            | sed "s|image: ghcr.io/open-earth-foundation/core-identity-service:latest-migrate|image: ghcr.io/open-earth-foundation/core-identity-service:${IMAGE_TAG}-migrate|" \
+            | kubectl apply -f - -n default
+          kubectl wait --for=condition=complete job/identity-test-migrate-manual \
+            -n default --timeout=180s
+
+          kubectl rollout pause deployment/core-identity-test -n default
+          trap 'kubectl rollout resume deployment/core-identity-test -n default 2>/dev/null || true' EXIT
+          kubectl set image deployment/core-identity-test \
+            core-identity="ghcr.io/open-earth-foundation/core-identity-service:${IMAGE_TAG}" \
+            -n default
+          kubectl set env deployment/core-identity-test \
+            IDENTITY_ENCRYPTION_KEY="$IDENTITY_ENCRYPTION_KEY" \
+            CSRF_SECRET="$CSRF_SECRET" \
+            "OAUTH_SIGNING_KEY=$OAUTH_SIGNING_KEY" \
+            IDENTITY_SERVICE_CLIENTS="$IDENTITY_SERVICE_CLIENTS" \
+            SMTP_USER="$SMTP_USER" \
+            SMTP_PASSWORD="$SMTP_PASSWORD" \
+            -n default
+          kubectl rollout resume deployment/core-identity-test -n default
+          kubectl rollout status deployment/core-identity-test -n default --timeout=180s
+
+      - name: Rollout diagnostics
+        if: failure()
+        run: |
+          kubectl get rs,pods -l app=core-identity-test -n default -o wide || true
+          kubectl get events -n default --sort-by=.lastTimestamp | grep 'core-identity-test\|identity-test' | tail -60 || true

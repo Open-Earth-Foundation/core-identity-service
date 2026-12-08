@@ -54,7 +54,9 @@ CC test already applied CC-1283 (no `password_hash`). Use the post-1283 copier:
 ## Enable login
 
 - [x] `IDENTITY_SERVICE_LOGIN` on live `cc-test-web-deploy`
-- [ ] Bake Option B issuer into `.github/workflows/web-test.yml` (PR)
+- [x] Bake Option B issuer into CityCatalyst `web-test.yml` (PR #3515)
+- [ ] Identity deploy rules = cc-test: push `main` → SHA image → auto-deploy
+      (`deploy-test.yml` + `docs/deploy-test.md`)
 - [x] CC-1283 already on test DB
 
 ## Smoke checklist
