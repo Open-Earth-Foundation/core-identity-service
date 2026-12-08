@@ -1,7 +1,8 @@
 name: CI
 
-# Checks on every pull request. Pushes to develop also publish the image to
-# GHCR. Deployment is a separate, manual workflow (deploy-dev.yml).
+# Checks on every pull request. Pushes to develop publish :latest (dev IdP).
+# Pushes to main publish via deploy-test.yml (:main + SHA) for identity-test,
+# matching CityCatalyst web-test rules. Dev deploy stays manual (deploy-dev.yml).
 permissions:
   contents: read
 
@@ -74,7 +75,8 @@ jobs:
       contents: read
       packages: write
     env:
-      # Only pushes to develop publish. Pull requests and main just build.
+      # Develop publishes :latest for the shared/dev IdP. Main images are
+      # published by deploy-test.yml (cc-test style) so we do not race tags.
       PUBLISH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
     steps:
       - uses: actions/checkout@v4
