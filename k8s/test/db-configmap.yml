@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: identity-test-db-configmap
+  namespace: default
+data:
+  DATABASE_HOST: "identity-test-db"
+  DATABASE_PORT: "5432"
+  DATABASE_NAME: "identity"
+  DATABASE_USER: "identity"
+  # Staging placeholder. Override via kubectl set env / Secret if preferred.
+  DATABASE_PASSWORD: "staging"
+  DATABASE_USE_SSL: "false"

@@ -1,0 +1,117 @@
+name: Deploy to dev (manual)
+
+# Manual only. Needs EKS + app secrets on this repository (see docs/deploy-dev.md).
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "App image tag already in GHCR (usually a commit SHA)"
+        required: true
+      namespace:
+        description: "Kubernetes namespace"
+        required: true
+        default: "default"
+      run_migrate:
+        description: "Run DB migrations before rollout"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy to EKS dev
+    runs-on: ubuntu-latest
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID_EKS_DEV_USER }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY_EKS_DEV_USER }}
+      EKS_DEV_NAME: ${{ secrets.EKS_DEV_NAME }}
+      IMAGE_TAG: ${{ inputs.image_tag }}
+      NAMESPACE: ${{ inputs.namespace }}
+      RUN_MIGRATE: ${{ inputs.run_migrate }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check inputs and secrets
+        env:
+          IDENTITY_ENCRYPTION_KEY: ${{ secrets.IDENTITY_ENCRYPTION_KEY }}
+          CSRF_SECRET: ${{ secrets.CSRF_SECRET }}
+          OAUTH_SIGNING_KEY: ${{ secrets.OAUTH_SIGNING_KEY }}
+          IDENTITY_SERVICE_CLIENTS: ${{ secrets.IDENTITY_SERVICE_CLIENTS }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+        run: |
+          for name in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY EKS_DEV_NAME \
+            IDENTITY_ENCRYPTION_KEY CSRF_SECRET OAUTH_SIGNING_KEY \
+            IDENTITY_SERVICE_CLIENTS SMTP_USER SMTP_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Secret for $name is not set in this repository."
+              exit 1
+            fi
+          done
+          if ! [[ "$IMAGE_TAG" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "::error::image_tag has unexpected characters."
+            exit 1
+          fi
+          if ! [[ "$NAMESPACE" =~ ^[a-z0-9-]+$ ]]; then
+            echo "::error::namespace has unexpected characters."
+            exit 1
+          fi
+
+      - name: Connect to the cluster
+        run: aws eks update-kubeconfig --name "$EKS_DEV_NAME" --region us-east-1
+
+      - name: Apply infrastructure manifests
+        run: |
+          kubectl apply -f k8s/dev/db-configmap.yml -n "$NAMESPACE"
+          kubectl apply -f k8s/dev/db-pvc.yml -n "$NAMESPACE"
+          kubectl apply -f k8s/dev/db.yml -n "$NAMESPACE"
+          kubectl apply -f k8s/dev/core-identity.yml -n "$NAMESPACE"
+          # kubectl apply -f k8s/dev/ingress.yml -n "$NAMESPACE"
+
+      - name: Wait for identity database
+        run: |
+          kubectl rollout status deployment/identity-db -n "$NAMESPACE" --timeout=180s
+
+      - name: Run migrations
+        if: env.RUN_MIGRATE == 'true'
+        run: |
+          kubectl delete job identity-migrate-manual -n "$NAMESPACE" --ignore-not-found
+          cat k8s/dev/migrate.yml \
+            | sed "s/generateName: identity-migrate-/name: identity-migrate-manual/" \
+            | sed "s|image: ghcr.io/open-earth-foundation/core-identity-service:latest-migrate|image: ghcr.io/open-earth-foundation/core-identity-service:${IMAGE_TAG}-migrate|" \
+            | kubectl apply -f - -n "$NAMESPACE"
+          kubectl wait --for=condition=complete job/identity-migrate-manual \
+            -n "$NAMESPACE" --timeout=180s
+
+      - name: Roll out the app image and env from GitHub secrets
+        env:
+          IDENTITY_ENCRYPTION_KEY: ${{ secrets.IDENTITY_ENCRYPTION_KEY }}
+          CSRF_SECRET: ${{ secrets.CSRF_SECRET }}
+          OAUTH_SIGNING_KEY: ${{ secrets.OAUTH_SIGNING_KEY }}
+          IDENTITY_SERVICE_CLIENTS: ${{ secrets.IDENTITY_SERVICE_CLIENTS }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+        run: |
+          kubectl set image deployment/core-identity \
+            core-identity="ghcr.io/open-earth-foundation/core-identity-service:${IMAGE_TAG}" \
+            -n "$NAMESPACE"
+          # Same pattern as CityCatalyst: secrets live in GitHub Actions and are
+          # pushed onto the Deployment with kubectl set env (no cluster Secret YAML).
+          kubectl set env deployment/core-identity \
+            IDENTITY_ENCRYPTION_KEY="$IDENTITY_ENCRYPTION_KEY" \
+            CSRF_SECRET="$CSRF_SECRET" \
+            "OAUTH_SIGNING_KEY=$OAUTH_SIGNING_KEY" \
+            IDENTITY_SERVICE_CLIENTS="$IDENTITY_SERVICE_CLIENTS" \
+            SMTP_USER="$SMTP_USER" \
+            SMTP_PASSWORD="$SMTP_PASSWORD" \
+            -n "$NAMESPACE"
+          kubectl rollout status deployment/core-identity -n "$NAMESPACE" --timeout=180s
+
+      - name: Rollout diagnostics
+        if: failure()
+        run: |
+          # Avoid describe/logs/-o yaml: they can print env values set via set env.
+          kubectl get rs,pods -l app=core-identity -n "$NAMESPACE" -o wide || true
+          kubectl get events -n "$NAMESPACE" --sort-by=.lastTimestamp | grep 'core-identity' | tail -60 || true

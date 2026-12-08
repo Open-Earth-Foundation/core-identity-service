@@ -1,0 +1,113 @@
+name: CI
+
+# Checks on every pull request. Pushes to develop publish :latest (dev IdP).
+# Pushes to main publish via deploy-test.yml (:main + SHA) for identity-test,
+# matching CityCatalyst web-test rules. Dev deploy stays manual (deploy-dev.yml).
+permissions:
+  contents: read
+
+on:
+  pull_request:
+    branches: ["develop", "main"]
+  push:
+    branches: ["develop", "main"]
+
+jobs:
+  checks:
+    name: Lint, typecheck and build
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: core_identity_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d core_identity_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_HOST: localhost
+      DATABASE_PORT: 5432
+      DATABASE_NAME: core_identity_test
+      DATABASE_USER: postgres
+      DATABASE_PASSWORD: postgres
+      DATABASE_USE_SSL: "false"
+      IDENTITY_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      PUBLIC_ORIGIN: http://localhost:3000
+      CSRF_SECRET: ci-csrf-secret
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Migrate test database
+        run: npm run db:migrate
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    # Never publish an image from a build that failed its checks.
+    needs: checks
+    permissions:
+      contents: read
+      packages: write
+    env:
+      # Develop publishes :latest for the shared/dev IdP. Main images are
+      # published by deploy-test.yml (cc-test style) so we do not race tags.
+      PUBLISH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push app image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: release
+          push: ${{ env.PUBLISH == 'true' }}
+          tags: |
+            ghcr.io/open-earth-foundation/core-identity-service:${{ github.sha }}
+            ghcr.io/open-earth-foundation/core-identity-service:latest
+
+      - name: Build and push migrate image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: migrate
+          push: ${{ env.PUBLISH == 'true' }}
+          tags: |
+            ghcr.io/open-earth-foundation/core-identity-service:${{ github.sha }}-migrate
+            ghcr.io/open-earth-foundation/core-identity-service:latest-migrate
+
