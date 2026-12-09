@@ -13,6 +13,8 @@ const eslintConfig = defineConfig([
     "coverage/**",
     "vendor/**",
     "next-env.d.ts",
+    // k6 harness: CommonJS/anonymous default exports by design (CC-1339).
+    "perf/**",
   ]),
   {
     rules: {
