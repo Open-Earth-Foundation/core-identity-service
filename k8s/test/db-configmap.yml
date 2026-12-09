@@ -4,10 +4,7 @@ metadata:
   name: identity-test-db-configmap
   namespace: default
 data:
-  DATABASE_HOST: "identity-test-db"
+  # Non-secret defaults. Host / user / password / SSL come from GitHub Actions
+  # secrets via `kubectl set env` (RDS). See docs/deploy-test.md.
   DATABASE_PORT: "5432"
   DATABASE_NAME: "identity"
-  DATABASE_USER: "identity"
-  # Staging placeholder. Override via kubectl set env / Secret if preferred.
-  DATABASE_PASSWORD: "staging"
-  DATABASE_USE_SSL: "false"

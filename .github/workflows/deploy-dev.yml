@@ -1,6 +1,6 @@
 name: Deploy to dev (manual)
 
-# Manual only. Needs EKS + app secrets on this repository (see docs/deploy-dev.md).
+# Manual only. Needs EKS + app + RDS secrets on this repository (see docs/deploy-dev.md).
 on:
   workflow_dispatch:
     inputs:
@@ -30,6 +30,12 @@ jobs:
       IMAGE_TAG: ${{ inputs.image_tag }}
       NAMESPACE: ${{ inputs.namespace }}
       RUN_MIGRATE: ${{ inputs.run_migrate }}
+      # RDS (develop) — set in repo secrets; do not reuse test values.
+      DATABASE_HOST: ${{ secrets.DATABASE_HOST }}
+      DATABASE_USER: ${{ secrets.DATABASE_USER }}
+      DATABASE_PASSWORD: ${{ secrets.DATABASE_PASSWORD }}
+      DATABASE_NAME: ${{ secrets.DATABASE_NAME }}
+      DATABASE_USE_SSL: ${{ secrets.DATABASE_USE_SSL }}
     steps:
       - uses: actions/checkout@v4
 
@@ -43,6 +49,7 @@ jobs:
           SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
         run: |
           for name in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY EKS_DEV_NAME \
+            DATABASE_HOST DATABASE_USER DATABASE_PASSWORD \
             IDENTITY_ENCRYPTION_KEY CSRF_SECRET OAUTH_SIGNING_KEY \
             IDENTITY_SERVICE_CLIENTS SMTP_USER SMTP_PASSWORD; do
             if [ -z "${!name}" ]; then
@@ -58,27 +65,31 @@ jobs:
             echo "::error::namespace has unexpected characters."
             exit 1
           fi
-
       - name: Connect to the cluster
         run: aws eks update-kubeconfig --name "$EKS_DEV_NAME" --region us-east-1
 
-      - name: Apply infrastructure manifests
+      - name: Apply app manifests
         run: |
+          # Postgres is RDS (credentials from GitHub secrets). In-cluster
+          # k8s/dev/db*.yml is left for local/emergency only — not applied here.
           kubectl apply -f k8s/dev/db-configmap.yml -n "$NAMESPACE"
-          kubectl apply -f k8s/dev/db-pvc.yml -n "$NAMESPACE"
-          kubectl apply -f k8s/dev/db.yml -n "$NAMESPACE"
           kubectl apply -f k8s/dev/core-identity.yml -n "$NAMESPACE"
           # kubectl apply -f k8s/dev/ingress.yml -n "$NAMESPACE"
-
-      - name: Wait for identity database
-        run: |
-          kubectl rollout status deployment/identity-db -n "$NAMESPACE" --timeout=180s
 
       - name: Run migrations
         if: env.RUN_MIGRATE == 'true'
         run: |
+          DB_NAME="${DATABASE_NAME:-identity}"
+          DB_SSL="${DATABASE_USE_SSL:-true}"
           kubectl delete job identity-migrate-manual -n "$NAMESPACE" --ignore-not-found
-          cat k8s/dev/migrate.yml \
+          # Inject RDS env into the Job template before create (Jobs are immutable).
+          kubectl set env --local -f k8s/dev/migrate.yml \
+            DATABASE_HOST="$DATABASE_HOST" \
+            DATABASE_USER="$DATABASE_USER" \
+            DATABASE_PASSWORD="$DATABASE_PASSWORD" \
+            DATABASE_NAME="$DB_NAME" \
+            DATABASE_USE_SSL="$DB_SSL" \
+            -o yaml \
             | sed "s/generateName: identity-migrate-/name: identity-migrate-manual/" \
             | sed "s|image: ghcr.io/open-earth-foundation/core-identity-service:latest-migrate|image: ghcr.io/open-earth-foundation/core-identity-service:${IMAGE_TAG}-migrate|" \
             | kubectl apply -f - -n "$NAMESPACE"
@@ -94,12 +105,19 @@ jobs:
           SMTP_USER: ${{ secrets.SMTP_USER }}
           SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
         run: |
+          DB_NAME="${DATABASE_NAME:-identity}"
+          DB_SSL="${DATABASE_USE_SSL:-true}"
           kubectl set image deployment/core-identity \
             core-identity="ghcr.io/open-earth-foundation/core-identity-service:${IMAGE_TAG}" \
             -n "$NAMESPACE"
           # Same pattern as CityCatalyst: secrets live in GitHub Actions and are
           # pushed onto the Deployment with kubectl set env (no cluster Secret YAML).
           kubectl set env deployment/core-identity \
+            DATABASE_HOST="$DATABASE_HOST" \
+            DATABASE_USER="$DATABASE_USER" \
+            DATABASE_PASSWORD="$DATABASE_PASSWORD" \
+            DATABASE_NAME="$DB_NAME" \
+            DATABASE_USE_SSL="$DB_SSL" \
             IDENTITY_ENCRYPTION_KEY="$IDENTITY_ENCRYPTION_KEY" \
             CSRF_SECRET="$CSRF_SECRET" \
             "OAUTH_SIGNING_KEY=$OAUTH_SIGNING_KEY" \

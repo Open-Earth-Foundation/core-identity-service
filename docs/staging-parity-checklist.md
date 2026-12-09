@@ -3,8 +3,9 @@
 Mirror the develop cutover on the test/staging stack before production.
 
 **Topology decision (Option B):** dedicated staging IdP at
-`https://identity-test.openearth.dev` with its own Postgres
-(`identity-test-db`), separate from develop’s `identity.openearth.dev`.
+`https://identity-test.openearth.dev` with its own RDS database
+(credentials via GitHub `DATABASE_*_TEST` secrets), separate from
+develop’s `identity.openearth.dev`.
 
 **Unblocked by:** [CC-1335](https://linear.app/openearth/issue/CC-1335) and
 [CC-1337](https://linear.app/openearth/issue/CC-1337).
@@ -19,17 +20,19 @@ Mirror the develop cutover on the test/staging stack before production.
 
 Manifests under `k8s/test/`.
 
-- [x] `identity-test-db` PVC + Deployment + Service + configmap
 - [x] `core-identity-test` Deployment + Service (`PUBLIC_ORIGIN` /
       `OAUTH_ISSUER` = `https://identity-test.openearth.dev`)
 - [x] Host rule on shared ingress `default/ingress` for
       `identity-test.openearth.dev` → `core-identity-test:3000`
       (`k8s/test/ingress-patch.json`)
 - [x] DNS already pointed at shared ALB (same as other `*.openearth.dev`)
-- [x] Secrets via `kubectl set env`: `IDENTITY_ENCRYPTION_KEY`, `CSRF_SECRET`,
-      `OAUTH_SIGNING_KEY`, `IDENTITY_SERVICE_CLIENTS`, SMTP (copied from develop)
-- [x] Migrations: `k8s/test/migrate.yml`
+- [x] App secrets via `kubectl set env`: `IDENTITY_ENCRYPTION_KEY`, `CSRF_SECRET`,
+      `OAUTH_SIGNING_KEY`, `IDENTITY_SERVICE_CLIENTS`, SMTP
+- [ ] RDS via GitHub secrets: `DATABASE_HOST_TEST`, `DATABASE_USER_TEST`,
+      `DATABASE_PASSWORD_TEST` (optional `DATABASE_NAME_TEST`, `DATABASE_USE_SSL_TEST`)
+- [x] Migrations: `k8s/test/migrate.yml` (RDS env injected by deploy-test)
 - [x] Health: `GET https://identity-test.openearth.dev/api/health/` → ok
+- [ ] Legacy in-cluster `identity-test-db` can be scaled down after RDS cutover
 
 ## Register CC client
 

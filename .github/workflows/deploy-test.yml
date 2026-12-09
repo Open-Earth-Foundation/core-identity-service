@@ -85,16 +85,23 @@ jobs:
       IDENTITY_SERVICE_CLIENTS: ${{ secrets.IDENTITY_SERVICE_CLIENTS_TEST }}
       SMTP_USER: ${{ secrets.SMTP_USER }}
       SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+      # RDS (staging / identity-test) — separate from develop secrets.
+      DATABASE_HOST: ${{ secrets.DATABASE_HOST_TEST }}
+      DATABASE_USER: ${{ secrets.DATABASE_USER_TEST }}
+      DATABASE_PASSWORD: ${{ secrets.DATABASE_PASSWORD_TEST }}
+      DATABASE_NAME: ${{ secrets.DATABASE_NAME_TEST }}
+      DATABASE_USE_SSL: ${{ secrets.DATABASE_USE_SSL_TEST }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Check secrets and tag
         run: |
           for name in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY EKS_DEV_NAME \
+            DATABASE_HOST DATABASE_USER DATABASE_PASSWORD \
             IDENTITY_ENCRYPTION_KEY CSRF_SECRET OAUTH_SIGNING_KEY \
             IDENTITY_SERVICE_CLIENTS SMTP_USER SMTP_PASSWORD IMAGE_TAG; do
             if [ -z "${!name}" ]; then
-              echo "::error::Missing $name (use *_TEST secrets for staging IdP)."
+              echo "::error::Missing $name (use *_TEST secrets for staging IdP / RDS)."
               exit 1
             fi
           done
@@ -109,18 +116,24 @@ jobs:
       - name: Deploying identity-test
         id: deploy
         run: |
+          DB_NAME="${DATABASE_NAME:-identity}"
+          DB_SSL="${DATABASE_USE_SSL:-true}"
+          # Postgres is RDS. In-cluster k8s/test/db*.yml is not applied.
           kubectl apply -f k8s/test/db-configmap.yml -n default
-          kubectl apply -f k8s/test/db-pvc.yml -n default
-          kubectl apply -f k8s/test/db.yml -n default
           kubectl apply -f k8s/test/core-identity.yml -n default
           # Shared mega-ingress: add host if missing (idempotent-ish).
           if ! kubectl get ingress ingress -n default -o jsonpath='{.spec.rules[*].host}' | grep -q 'identity-test.openearth.dev'; then
             kubectl patch ingress ingress -n default --type=json --patch-file k8s/test/ingress-patch.json
           fi
-          kubectl rollout status deployment/identity-test-db -n default --timeout=180s
 
           kubectl delete job identity-test-migrate-manual -n default --ignore-not-found
-          cat k8s/test/migrate.yml \
+          kubectl set env --local -f k8s/test/migrate.yml \
+            DATABASE_HOST="$DATABASE_HOST" \
+            DATABASE_USER="$DATABASE_USER" \
+            DATABASE_PASSWORD="$DATABASE_PASSWORD" \
+            DATABASE_NAME="$DB_NAME" \
+            DATABASE_USE_SSL="$DB_SSL" \
+            -o yaml \
             | sed "s|image: ghcr.io/open-earth-foundation/core-identity-service:latest-migrate|image: ghcr.io/open-earth-foundation/core-identity-service:${IMAGE_TAG}-migrate|" \
             | kubectl apply -f - -n default
           kubectl wait --for=condition=complete job/identity-test-migrate-manual \
@@ -132,6 +145,11 @@ jobs:
             core-identity="ghcr.io/open-earth-foundation/core-identity-service:${IMAGE_TAG}" \
             -n default
           kubectl set env deployment/core-identity-test \
+            DATABASE_HOST="$DATABASE_HOST" \
+            DATABASE_USER="$DATABASE_USER" \
+            DATABASE_PASSWORD="$DATABASE_PASSWORD" \
+            DATABASE_NAME="$DB_NAME" \
+            DATABASE_USE_SSL="$DB_SSL" \
             IDENTITY_ENCRYPTION_KEY="$IDENTITY_ENCRYPTION_KEY" \
             CSRF_SECRET="$CSRF_SECRET" \
             "OAUTH_SIGNING_KEY=$OAUTH_SIGNING_KEY" \
