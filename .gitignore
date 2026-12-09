@@ -9,3 +9,7 @@ coverage/
 *.tsbuildinfo
 .DS_Store
 next-env.d.ts
+
+# Load-test artifacts (CC-1339)
+perf/seed-load-users.sql
+perf/.env.local
