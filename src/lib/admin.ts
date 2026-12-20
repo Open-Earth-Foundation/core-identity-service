@@ -30,3 +30,21 @@ export async function requireAdmin(): Promise<{ userId: string; email: string }>
 
   return { userId: user.userId, email: email! };
 }
+
+/**
+ * Refuses a change sent from another site's page. Browsers send Origin with
+ * every POST, PATCH and DELETE; a script such as curl sends none and still
+ * needs an admin's session cookie.
+ *
+ * @throws a 403 when the Origin is not this server's.
+ */
+export function assertSameOrigin(req: Request): void {
+  const origin = req.headers.get("origin");
+  if (!origin) return;
+  const own = [process.env.PUBLIC_ORIGIN, new URL(req.url).origin]
+    .filter((value): value is string => Boolean(value))
+    .map((value) => value.replace(/\/+$/, ""));
+  if (!own.includes(origin)) {
+    throw createHttpError.Forbidden("Cross-site request refused.");
+  }
+}

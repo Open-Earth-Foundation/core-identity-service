@@ -4,6 +4,8 @@ import { buildDiscoveryDocument } from "@/backend/oauth/discovery";
 import AuthorizationCodeService from "@/backend/oauth/AuthorizationCodeService";
 import AuthorizationService from "@/backend/oauth/AuthorizationService";
 import ClientService, { ClientDto } from "@/backend/oauth/ClientService";
+import { authenticateClient } from "@/backend/oauth/ClientAuthentication";
+import { assertSameOrigin } from "@/lib/admin";
 import RefreshTokenService from "@/backend/oauth/RefreshTokenService";
 import { hasActiveGrant, recordGrant } from "@/backend/oauth/grants";
 import { sha256Hex } from "@/lib/crypto";
@@ -50,6 +52,25 @@ function formRequest(path: string, fields: Record<string, string>): Request {
 
 /** Calls a route handler, which Next normally does with a params promise. */
 const ctx = { params: Promise.resolve({}) };
+
+describe("admin changes from a browser (no DB)", () => {
+  const request = (origin?: string) =>
+    new Request("http://localhost:4000/api/admin/clients/", {
+      method: "POST",
+      headers: origin ? { origin } : {},
+    });
+
+  it("accepts this server's own pages and scripts without an Origin", () => {
+    expect(() => assertSameOrigin(request("http://localhost:4000"))).not.toThrow();
+    expect(() => assertSameOrigin(request())).not.toThrow();
+  });
+
+  it("refuses a page on another site", () => {
+    expect(() => assertSameOrigin(request("https://evil.example"))).toThrow(
+      "Cross-site request refused.",
+    );
+  });
+});
 
 describe("discovery document (no DB)", () => {
   it("lists the protocol endpoints under the issuer", () => {
@@ -294,6 +315,71 @@ describeDb("OAuth protocol characterization (CC-1280)", () => {
       "https://example.org/logo.svg",
     );
     expect(firstPartyClient.logoUri).toBeNull();
+  });
+
+  it("lets an admin change a client's text, logo and URIs, keeping its id", async () => {
+    const app = await ClientService.create({
+      redirectUris: ["http://localhost:4100/a"],
+      name: { en: "Before", pt: "Antes" },
+      description: { en: "Old" },
+      logoUri: "https://example.org/old.svg",
+    });
+    try {
+      const after = await ClientService.update(app.clientId, {
+        name: { en: "After" },
+        description: { en: "" },
+        logoUri: null,
+        redirectUris: ["http://localhost:4100/b", "http://localhost:4100/b"],
+        firstParty: true,
+      });
+      expect(after).toMatchObject({
+        clientId: app.clientId,
+        name: { en: "After", pt: "Antes" },
+        description: {},
+        logoUri: null,
+        redirectUris: ["http://localhost:4100/b"],
+        firstParty: true,
+      });
+      expect((await OAuthClient.findByPk(app.clientId))!.redirectURI).toBe(
+        "http://localhost:4100/b",
+      );
+      // A field left out stays as it is.
+      const same = await ClientService.update(app.clientId, { firstParty: false });
+      expect(same).toMatchObject({ name: { en: "After" }, firstParty: false });
+      await expect(
+        ClientService.update(app.clientId, { redirectUris: [] }),
+      ).rejects.toMatchObject({ statusCode: 400 });
+      expect(await ClientService.update("no-such-client", { firstParty: true })).toBeNull();
+    } finally {
+      await ClientService.delete(app.clientId);
+    }
+  });
+
+  it("gives a client a new secret that replaces the old one", async () => {
+    const app = await ClientService.create({
+      redirectUris: ["http://localhost:4100/a"],
+      name: { en: "Secret test" },
+      secret: "an-old-secret-of-sixteen-chars",
+    });
+    const basic = (secret: string) =>
+      new Request("http://localhost/oauth/token", {
+        method: "POST",
+        headers: {
+          authorization: `Basic ${Buffer.from(`${app.clientId}:${secret}`).toString("base64")}`,
+        },
+      });
+    try {
+      const secret = await ClientService.newSecret(app.clientId);
+      expect(secret).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      await expect(authenticateClient(basic(secret!), undefined)).resolves.toBeTruthy();
+      await expect(
+        authenticateClient(basic("an-old-secret-of-sixteen-chars"), undefined),
+      ).rejects.toMatchObject({ statusCode: 401 });
+      expect((await ClientService.get(app.clientId))!.confidential).toBe(true);
+      expect(await ClientService.newSecret("no-such-client")).toBeNull();
+    } finally {
+      await ClientService.delete(app.clientId);
+    }
   });
 
   describe("authorization decisions", () => {

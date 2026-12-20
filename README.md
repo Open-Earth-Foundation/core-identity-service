@@ -92,8 +92,15 @@ Login is rate-limited to **5 attempts per email per 15 minutes** via
 | `/oauth/userinfo/` | Profile claims (Bearer token) |
 | `/oauth/end-session/` | RP-initiated logout (clears `op_session`) |
 | `/consent/` | Consent page for clients that are not first party |
-| `/api/admin/clients/`, `/api/admin/clients/{clientId}/` | Client administration (admin only) |
+| `/api/admin/clients/`, `/api/admin/clients/{clientId}/` | Client administration (admin only): list, register, change, delete |
+| `/api/admin/clients/{clientId}/secret/` | Give a client a new secret, returned once (admin only) |
+| `/admin/apps/` | Admin pages for the same: register an app, its name, logo and redirect URIs, a new secret |
 | `/api/account/grants/`, `/api/account/grants/{clientId}/` | List and revoke the user's grants |
+
+The admin pages and API are for the addresses in `IDENTITY_ADMIN_EMAILS`.
+Changes sent from a browser must come from this server's own pages: a request
+whose `Origin` is another site's gets a 403. A secret is made by the server
+(`generateSecret`, or the secret endpoint), shown once and stored as a hash.
 
 `post_logout_redirect_uri` on end-session must exactly match a registered
 redirect URI for the given `client_id` (register the RP login URL too).

@@ -19,6 +19,8 @@ export interface ClientDto {
   description: LangMap;
   /** Shown with the name on the sign-in pages. Null when there is none. */
   logoUri: string | null;
+  /** When the client was registered (ISO 8601). */
+  created: string;
 }
 
 export interface CreateClientParams {
@@ -29,6 +31,18 @@ export interface CreateClientParams {
   secret?: string;
   firstParty?: boolean;
   logoUri?: string;
+}
+
+/** What an admin can change. A field left out stays as it is. */
+export interface UpdateClientParams {
+  redirectUris?: string[];
+  /** Per language. A language left out keeps its text. */
+  name?: LangMap;
+  /** Per language. An empty string removes that language's description. */
+  description?: LangMap;
+  firstParty?: boolean;
+  /** Null removes the logo. */
+  logoUri?: string | null;
 }
 
 type ClientWithRelations = OAuthClient & {
@@ -59,6 +73,7 @@ function toDto(client: ClientWithRelations): ClientDto {
     name,
     description,
     logoUri: client.logoUri ?? null,
+    created: new Date(client.created).toISOString(),
   };
 }
 
@@ -119,6 +134,85 @@ export default class ClientService {
     });
 
     return (await ClientService.get(clientId))!;
+  }
+
+  /**
+   * Changes a client's text, logo, redirect URIs or consent setting. Its id and
+   * secret stay. Everything is written together or not at all.
+   * @returns the client, or null when the id is unknown.
+   */
+  public static async update(
+    clientId: string,
+    params: UpdateClientParams,
+  ): Promise<ClientDto | null> {
+    const client = await OAuthClient.findByPk(clientId);
+    if (!client) return null;
+    if (params.redirectUris && params.redirectUris.length === 0) {
+      throw createHttpError.BadRequest("At least one redirect URI is required.");
+    }
+
+    await OAuthClient.sequelize!.transaction(async (transaction) => {
+      const redirectUris = params.redirectUris
+        ? [...new Set(params.redirectUris)]
+        : undefined;
+      await client.update(
+        {
+          ...(params.firstParty === undefined ? {} : { firstParty: params.firstParty }),
+          ...(params.logoUri === undefined ? {} : { logoUri: params.logoUri }),
+          // The legacy column keeps a copy of the first URI (CC-1280 migration).
+          ...(redirectUris ? { redirectURI: redirectUris[0] } : {}),
+        },
+        { transaction },
+      );
+      if (redirectUris) {
+        await OAuthClientRedirectUri.destroy({ where: { clientId }, transaction });
+        await OAuthClientRedirectUri.bulkCreate(
+          redirectUris.map((redirectURI) => ({ clientId, redirectURI })),
+          { transaction },
+        );
+      }
+      const languages = new Set([
+        ...Object.keys(params.name ?? {}),
+        ...Object.keys(params.description ?? {}),
+      ]);
+      for (const language of languages) {
+        const row = await OAuthClientI18N.findOne({
+          where: { clientId, language },
+          transaction,
+        });
+        const name = params.name?.[language] ?? row?.name;
+        if (!name) {
+          throw createHttpError.BadRequest(`A name is required for "${language}".`);
+        }
+        const description =
+          params.description && language in params.description
+            ? params.description[language] || null
+            : (row?.description ?? null);
+        if (row) {
+          await row.update({ name, description }, { transaction });
+        } else {
+          await OAuthClientI18N.create(
+            { clientId, language, name, description },
+            { transaction },
+          );
+        }
+      }
+    });
+
+    return ClientService.get(clientId);
+  }
+
+  /**
+   * Gives a client a new secret, made here, and returns it once. The old one
+   * stops working at once. A public client becomes confidential.
+   * @returns the new secret, or null when the id is unknown.
+   */
+  public static async newSecret(clientId: string): Promise<string | null> {
+    const client = await OAuthClient.findByPk(clientId);
+    if (!client) return null;
+    const secret = randomToken(32);
+    await client.update({ clientSecretHash: hashSecret(secret) });
+    return secret;
   }
 
   /**
