@@ -2,10 +2,12 @@
 
 import { Alert, Button, Card } from "@oef/gds-react";
 import { FormEvent, ReactNode, useEffect, useState } from "react";
+import { useBrand } from "@/components/BrandContext";
+import { IDENTITY_BRAND, type Brand } from "@/lib/brand-types";
 
 type Props = {
   title: string;
-  lead?: string;
+  lead?: ReactNode;
   children: (ctx: {
     csrfToken: string;
     setError: (message: string) => void;
@@ -13,10 +15,19 @@ type Props = {
     setBusy: (busy: boolean) => void;
   }) => ReactNode;
   footer?: ReactNode;
+  /** OpenEarth Identity's own pages (account security) never take a client's brand. */
+  identityOnly?: boolean;
+  className?: string;
 };
 
-/** Loads a CSRF token and wraps auth forms in a GDS Card. */
-export function AuthCard({ title, lead, children, footer }: Props) {
+/**
+ * Loads a CSRF token and wraps auth forms in a page with the brand of the app
+ * that sent the person here: its logo and name at the top, "Secured by
+ * OpenEarth Identity" at the bottom.
+ */
+export function AuthCard({ title, lead, children, footer, identityOnly, className }: Props) {
+  const clientBrand = useBrand();
+  const brand = identityOnly ? IDENTITY_BRAND : clientBrand;
   const [csrfToken, setCsrfToken] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -42,22 +53,79 @@ export function AuthCard({ title, lead, children, footer }: Props) {
   }, []);
 
   return (
-    <div className="auth-shell">
-      <Card
-        className="auth-card"
-        elevated
-        eyebrow="OpenEarth Identity"
-        title={title}
-        footer={footer ? <div className="auth-footer">{footer}</div> : undefined}
-      >
-        {lead ? <p className="auth-lead">{lead}</p> : null}
-        {error ? (
-          <Alert kind="critical" title={error} className="auth-alert" />
-        ) : null}
-        {children({ csrfToken, setError, busy, setBusy })}
-      </Card>
+    <div className="auth-page">
+      <header className="auth-header">
+        <BrandLockup brand={brand} />
+      </header>
+      <main className="auth-main">
+        <Card
+          className={["auth-card", className].filter(Boolean).join(" ")}
+          elevated
+          footer={footer ? <div className="auth-footer">{footer}</div> : undefined}
+        >
+          <h1 className="auth-title">{title}</h1>
+          {lead ? <p className="auth-lead">{lead}</p> : null}
+          {error ? (
+            <Alert kind="critical" title={error} className="auth-alert" />
+          ) : null}
+          {children({ csrfToken, setError, busy, setBusy })}
+        </Card>
+      </main>
+      {brand.clientName ? (
+        <footer className="auth-page-footer">
+          <ShieldIcon />
+          <span>
+            Secured by <strong>OpenEarth Identity</strong>
+          </span>
+        </footer>
+      ) : null}
     </div>
   );
+}
+
+/** The app's logo and name, or OpenEarth Identity's on its own pages. */
+function BrandLockup({ brand }: { brand: Brand }) {
+  const name = brand.clientName ?? "OpenEarth Identity";
+  return (
+    <span className="auth-brand">
+      {brand.logoUri ? (
+        // A logo from the client's own site, any size: next/image would need
+        // every client's host in next.config.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img className="auth-brand__logo" src={brand.logoUri} alt="" width={32} height={32} />
+      ) : (
+        <span className="auth-brand__mark" aria-hidden="true">
+          {brand.clientName ? brand.clientName.charAt(0).toUpperCase() : <ShieldIcon />}
+        </span>
+      )}
+      <span className="auth-brand__name">{name}</span>
+    </span>
+  );
+}
+
+function ShieldIcon() {
+  return (
+    <svg
+      className="auth-shield"
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" />
+    </svg>
+  );
+}
+
+/** Sign-in pages: "Sign in to Digital Service", or "Sign in" on OpenEarth Identity's own. */
+export function useSignInTitle(): string {
+  const brand = useBrand();
+  return brand.clientName ? `Sign in to ${brand.clientName}` : "Sign in";
 }
 
 export async function postJson(

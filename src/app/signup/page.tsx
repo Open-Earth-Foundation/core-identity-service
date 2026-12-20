@@ -2,11 +2,13 @@
 
 import { Checkbox, TextField } from "@oef/gds-react";
 import Link from "next/link";
+import { useWithReturnTo } from "@/lib/use-return-to";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AuthCard, AuthSubmit, formValues, postJson } from "@/components/AuthCard";
 
 export default function SignupPage() {
+  const withReturnTo = useWithReturnTo();
   const router = useRouter();
   const [acceptTerms, setAcceptTerms] = useState(false);
 
@@ -14,7 +16,7 @@ export default function SignupPage() {
     <AuthCard
       title="Create an account"
       lead="We will email you a verification link."
-      footer={<Link href="/login/">Already have an account?</Link>}
+      footer={<Link href={withReturnTo("/login/")}>Already have an account?</Link>}
     >
       {({ csrfToken, setError, busy, setBusy }) => (
         <form

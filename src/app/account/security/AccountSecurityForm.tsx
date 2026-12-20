@@ -31,6 +31,7 @@ export default function AccountSecurityForm() {
 
   return (
     <AuthCard
+      identityOnly
       title="Account security"
       lead="Change your password or manage two-factor authentication."
     >

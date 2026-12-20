@@ -1,25 +1,106 @@
 /* App-only layout. Visual system comes from @oef/gds-tokens and @oef/gds-react. */
 
-.auth-shell {
+body {
+  margin: 0;
+  background: var(--gds-color-surface-subtle);
+  color: var(--gds-color-text-primary);
+  font: var(--gds-type-text-md);
+}
+
+/* GDS 0.1.2's text fields, until the vendored GDS (0.1.0) is updated. */
+:root {
+  --gds-input-radius: 8px;
+}
+
+/* ---- The page: the app's brand on top, the form, "Secured by" at the bottom. */
+.auth-page {
   min-height: 100vh;
   display: flex;
+  flex-direction: column;
+}
+
+.auth-header {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  padding: 0 var(--gds-space-6);
+  border-bottom: var(--gds-border-default) solid var(--gds-color-border-subtle);
+  background: var(--gds-color-surface-base);
+}
+
+.auth-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gds-space-3);
+}
+
+.auth-brand__logo,
+.auth-brand__mark {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 8px;
+}
+
+.auth-brand__mark {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: var(--gds-space-6);
-  background: var(--gds-color-surface-subtle);
+  background: var(--gds-color-text-primary);
+  color: var(--gds-color-surface-base);
+  font: var(--gds-type-label-md);
+}
+
+.auth-brand__name {
+  font: var(--gds-type-label-md);
+  font-weight: 600;
+}
+
+.auth-main {
+  flex: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: clamp(var(--gds-space-6), 10vh, 6rem) var(--gds-space-6)
+    var(--gds-space-8);
 }
 
 .auth-card {
   width: 100%;
-  max-width: 28rem;
+  max-width: 26rem;
 }
 
 .auth-card.auth-card--wide {
   max-width: 36rem;
 }
 
+.auth-title {
+  margin: 0 0 var(--gds-space-2);
+  font: var(--gds-type-display-md);
+  color: var(--gds-color-text-primary);
+}
+
+.auth-page-footer {
+  display: flex;
+  align-items: center;
+  gap: var(--gds-space-2);
+  padding: var(--gds-space-4) var(--gds-space-6);
+  border-top: var(--gds-border-default) solid var(--gds-color-border-subtle);
+  color: var(--gds-color-text-secondary);
+  font: var(--gds-type-text-sm);
+}
+
+.auth-page-footer strong {
+  color: var(--gds-color-text-primary);
+  font-weight: 600;
+}
+
+.auth-shield {
+  flex: none;
+}
+
 .auth-lead {
-  margin: 0 0 var(--gds-space-4);
+  margin: 0 0 var(--gds-space-5);
   color: var(--gds-color-text-secondary);
   font: var(--gds-type-text-md);
 }
@@ -61,7 +142,48 @@
   text-decoration: none;
 }
 
-.auth-footer a:hover {
+.auth-footer a:hover,
+.auth-link:hover {
+  text-decoration: underline;
+}
+
+.auth-footer {
+  justify-content: space-between;
+  color: var(--gds-color-text-secondary);
+}
+
+.auth-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--gds-color-text-link);
+  font: inherit;
+  cursor: pointer;
+}
+
+.auth-link:focus-visible,
+.auth-field-link:focus-visible,
+.auth-footer a:focus-visible {
+  outline: 2px solid var(--gds-color-border-focus);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* "Forgot password?" under the password field, on the right. */
+.auth-field-with-link {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gds-space-2);
+}
+
+.auth-field-link {
+  align-self: flex-end;
+  color: var(--gds-color-text-link);
+  font: var(--gds-type-text-sm);
+  text-decoration: none;
+}
+
+.auth-field-link:hover {
   text-decoration: underline;
 }
 

@@ -2,17 +2,19 @@
 
 import { TextField } from "@oef/gds-react";
 import Link from "next/link";
+import { useWithReturnTo } from "@/lib/use-return-to";
 import { useRouter } from "next/navigation";
 import { AuthCard, AuthSubmit, formValues, postJson } from "@/components/AuthCard";
 
 export default function ForgotPasswordPage() {
+  const withReturnTo = useWithReturnTo();
   const router = useRouter();
 
   return (
     <AuthCard
       title="Forgot password"
       lead="If an account exists for that email, we will send a reset link."
-      footer={<Link href="/login/">Back to sign in</Link>}
+      footer={<Link href={withReturnTo("/login/")}>Back to sign in</Link>}
     >
       {({ csrfToken, setError, busy, setBusy }) => (
         <form

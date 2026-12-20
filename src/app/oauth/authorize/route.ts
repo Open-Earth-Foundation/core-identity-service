@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import AuthorizationService from "@/backend/oauth/AuthorizationService";
 import SessionService from "@/backend/SessionService";
 import { apiHandler } from "@/lib/api";
+import { CLIENT_COOKIE, CLIENT_COOKIE_MAX_AGE } from "@/lib/brand";
 import { getOAuthIssuer } from "@/lib/oauth-config";
 
 /**
@@ -28,11 +29,22 @@ export const GET = apiHandler(async (req) => {
     `${url.pathname}${url.search}`,
     url.searchParams.toString(),
   );
-  return redirectTo(req, decision.redirectUrl);
+  const response = redirectTo(req, decision.redirectUrl);
+  if (decision.redirectUrl.startsWith("/login/")) {
+    // The sign-in pages show the name and logo of the client that asked.
+    response.cookies.set(CLIENT_COOKIE, validated.client.clientId, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: CLIENT_COOKIE_MAX_AGE,
+    });
+  }
+  return response;
 });
 
 /** 302 to an absolute URL, or to a root-relative path on this origin. */
-function redirectTo(req: Request, target: string): Response {
+function redirectTo(req: Request, target: string): NextResponse {
   // Relative targets resolve against the public origin, not the internal host
   // the request may have arrived on behind a proxy.
   const base = `${getOAuthIssuer(req)}/`;
