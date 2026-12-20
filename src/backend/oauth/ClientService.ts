@@ -17,6 +17,8 @@ export interface ClientDto {
   confidential: boolean;
   name: LangMap;
   description: LangMap;
+  /** Shown with the name on the sign-in pages. Null when there is none. */
+  logoUri: string | null;
 }
 
 export interface CreateClientParams {
@@ -26,6 +28,7 @@ export interface CreateClientParams {
   /** Plain secret. Stored as a hash. Leave out for a public (PKCE-only) client. */
   secret?: string;
   firstParty?: boolean;
+  logoUri?: string;
 }
 
 type ClientWithRelations = OAuthClient & {
@@ -55,6 +58,7 @@ function toDto(client: ClientWithRelations): ClientDto {
     confidential: Boolean(client.clientSecretHash),
     name,
     description,
+    logoUri: client.logoUri ?? null,
   };
 }
 
@@ -93,6 +97,7 @@ export default class ClientService {
           redirectURI: redirectUris[0],
           clientSecretHash: params.secret ? hashSecret(params.secret) : null,
           firstParty: params.firstParty ?? false,
+          logoUri: params.logoUri ?? null,
         },
         { transaction },
       );

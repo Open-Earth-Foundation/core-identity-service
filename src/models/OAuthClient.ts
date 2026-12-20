@@ -12,13 +12,15 @@ export interface OAuthClientAttributes {
   clientSecretHash?: string | null;
   /** First-party clients skip the consent screen. */
   firstParty: boolean;
+  /** The client's logo, shown on the sign-in pages (RFC 7591 logo_uri). */
+  logoUri?: string | null;
   created?: Date;
   lastUpdated?: Date;
 }
 
 export type OAuthClientCreationAttributes = Optional<
   OAuthClientAttributes,
-  "clientSecretHash" | "firstParty" | "created" | "lastUpdated"
+  "clientSecretHash" | "firstParty" | "logoUri" | "created" | "lastUpdated"
 >;
 
 export class OAuthClient
@@ -29,6 +31,7 @@ export class OAuthClient
   declare redirectURI: string;
   declare clientSecretHash: string | null;
   declare firstParty: boolean;
+  declare logoUri: string | null;
   declare created: Date;
   declare lastUpdated: Date;
 
@@ -56,6 +59,11 @@ export class OAuthClient
           allowNull: false,
           defaultValue: false,
           field: "first_party",
+        },
+        logoUri: {
+          type: DataTypes.STRING(2048),
+          allowNull: true,
+          field: "logo_uri",
         },
       },
       {

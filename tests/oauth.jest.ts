@@ -85,6 +85,7 @@ describeDb("OAuth protocol characterization (CC-1280)", () => {
       redirectUris: [REDIRECT_URI, "http://localhost:4000/other"],
       name: { en: `Test app ${suffix}` },
       description: { en: "Characterization client" },
+      logoUri: "https://example.org/logo.svg",
     });
     firstPartyClient = await ClientService.create({
       redirectUris: [REDIRECT_URI],
@@ -286,6 +287,13 @@ describeDb("OAuth protocol characterization (CC-1280)", () => {
         clientId: publicClient.clientId,
       }),
     ).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("keeps a client's logo for the sign-in pages", async () => {
+    expect((await ClientService.get(publicClient.clientId))!.logoUri).toBe(
+      "https://example.org/logo.svg",
+    );
+    expect(firstPartyClient.logoUri).toBeNull();
   });
 
   describe("authorization decisions", () => {

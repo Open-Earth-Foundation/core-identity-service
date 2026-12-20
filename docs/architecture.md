@@ -464,6 +464,7 @@ Columns to add to existing tables:
 | `OAuthClient`       | `token_endpoint_auth_method`, `client_secret_hash` | Confidential clients (`client_secret_basic`).                                             | 12       |
 | `OAuthClient`       | drop `redirect_uri`, use `OAuthClientRedirectUri`  | Several redirect URIs per client.                                                         | 12       |
 | `AuthorizationCode` | `family_id uuid`                                   | Revoke the tokens issued from a code when that code is replayed (RFC 6749 section 4.1.2). | 10       |
+| `OAuthClient`       | `logo_uri` (proposed, branch `pablo/ds-sign-in`)  | The sign-in pages show the logo and name of the app that asked (RFC 7591 `logo_uri`).    | –        |
 
 ### 5.3 Data classification and protection
 

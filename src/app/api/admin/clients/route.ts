@@ -25,6 +25,16 @@ const newClientRequest = z.object({
   // Send a secret to make a confidential client. Leave out for PKCE only.
   secret: z.string().min(16).max(256).optional(),
   firstParty: z.boolean().optional(),
+  // Shown on the sign-in pages. https, or http on localhost for development.
+  logoUri: z
+    .string()
+    .url()
+    .max(2048)
+    .refine(
+      (uri) => /^https:\/\//.test(uri) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(uri),
+      "Use an https address",
+    )
+    .optional(),
 });
 
 /** Lists every registered client. Admin only. */
