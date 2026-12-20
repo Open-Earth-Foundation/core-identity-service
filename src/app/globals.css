@@ -193,3 +193,258 @@ body {
   margin: var(--gds-space-4) auto;
   display: block;
 }
+
+/* Admin pages: the GDS app shell, full height, with OpenEarth Identity's name. */
+.admin-shell {
+  min-height: 100vh;
+}
+
+.admin-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gds-space-gap-sm);
+  color: inherit;
+  text-decoration: none;
+}
+
+.admin-brand__mark {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--gds-radius-control);
+  background: var(--gds-color-text-primary);
+  color: var(--gds-color-text-inverse);
+}
+
+.admin-brand__tag {
+  padding: 2px var(--gds-space-inset-sm);
+  border: var(--gds-border-default) solid var(--gds-color-border-default);
+  border-radius: var(--gds-radius-pill);
+  font: var(--gds-type-label-sm);
+  color: var(--gds-color-text-secondary);
+}
+
+.admin-user {
+  font: var(--gds-type-text-sm);
+  color: var(--gds-color-text-secondary);
+}
+
+/* A link in the GDS button's look (GDS 0.1.0's Button only renders a button). */
+.admin-link-button {
+  text-decoration: none;
+}
+
+.admin-link-button[data-variant="secondary"] {
+  background: var(--gds-button-secondary-bg);
+  color: var(--gds-button-secondary-fg);
+  border-color: var(--gds-button-secondary-border);
+}
+
+.admin-link-button[data-variant="secondary"]:hover {
+  background: var(--gds-button-secondary-bg-hover);
+}
+
+.admin-table {
+  border: var(--gds-border-default) solid var(--gds-color-border-subtle);
+  border-radius: var(--gds-radius-container);
+}
+
+.admin-app {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--gds-space-gap-sm);
+}
+
+.admin-app__name {
+  font: var(--gds-type-label-md);
+  color: var(--gds-color-text-primary);
+}
+
+.admin-app__desc {
+  max-width: 40ch;
+  margin: 2px 0 0;
+  font: var(--gds-type-text-sm);
+  color: var(--gds-color-text-secondary);
+}
+
+.admin-app-mark {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--gds-radius-control);
+  object-fit: contain;
+}
+
+.admin-app-mark--letter {
+  display: inline-grid;
+  place-items: center;
+  border: var(--gds-border-default) solid var(--gds-color-border-subtle);
+  background: var(--gds-color-surface-muted);
+  font: var(--gds-type-label-md);
+  color: var(--gds-color-text-primary);
+}
+
+.admin-code {
+  font: var(--gds-type-code-md);
+  font-size: var(--gds-type-text-sm-font-size);
+  overflow-wrap: anywhere;
+}
+
+.admin-muted {
+  margin: 0;
+  font: var(--gds-type-text-sm);
+  color: var(--gds-color-text-secondary);
+}
+
+.admin-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.admin-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(18rem, 24rem);
+  align-items: start;
+  gap: var(--gds-space-gap-lg);
+}
+
+@media (width <= 64rem) {
+  .admin-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.admin-stack {
+  display: grid;
+  gap: var(--gds-space-gap-md);
+}
+
+.admin-stack > .gds-button {
+  justify-self: start;
+}
+
+.admin-shell .gds-text-field__help,
+.admin-shell .gds-text-field__error,
+.admin-shell .gds-app-shell__empty-text p {
+  margin: 0;
+}
+
+.admin-field {
+  display: grid;
+  gap: var(--gds-space-gap-xs);
+}
+
+.admin-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--gds-space-gap-sm);
+}
+
+.admin-textarea {
+  height: auto;
+  align-items: stretch;
+  padding-top: var(--gds-space-inset-sm);
+  padding-bottom: var(--gds-space-inset-sm);
+}
+
+.admin-textarea:focus-within {
+  border-color: var(--gds-input-border-focus);
+}
+
+.admin-textarea__input {
+  min-height: 3.5rem;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.admin-textarea__input--code {
+  font: var(--gds-type-code-md);
+}
+
+.admin-copy {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--gds-space-gap-xs);
+}
+
+.admin-copy__field {
+  flex: 1;
+  min-width: 0;
+}
+
+.admin-copy__field input {
+  font: var(--gds-type-code-md);
+  font-size: var(--gds-type-text-sm-font-size);
+}
+
+.admin-preview {
+  display: grid;
+  gap: var(--gds-space-gap-sm);
+  padding: var(--gds-space-inset-lg);
+  border: var(--gds-border-default) solid var(--gds-color-border-subtle);
+  border-radius: var(--gds-radius-container);
+  background: var(--gds-color-surface-muted);
+}
+
+.admin-preview__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gds-space-gap-sm);
+  font: var(--gds-type-label-md);
+}
+
+.admin-preview__title {
+  margin: var(--gds-space-gap-xs) 0;
+  font: var(--gds-type-display-xs);
+}
+
+.admin-preview__field {
+  height: 2rem;
+  padding: 0 var(--gds-space-inset-sm);
+  border: var(--gds-border-default) solid var(--gds-color-border-default);
+  border-radius: 8px;
+  background: var(--gds-color-surface-base);
+  font: var(--gds-type-text-sm);
+  line-height: 2rem;
+  color: var(--gds-color-text-tertiary);
+}
+
+.admin-preview__footer {
+  font: var(--gds-type-text-xs);
+  color: var(--gds-color-text-tertiary);
+}
+
+.admin-dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--gds-space-gap-xs) var(--gds-space-gap-md);
+  margin: 0;
+  font: var(--gds-type-text-sm);
+}
+
+.admin-dl dt {
+  color: var(--gds-color-text-secondary);
+}
+
+.admin-dl dd {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+.admin-small-link {
+  justify-self: start;
+  font: var(--gds-type-text-sm);
+}
+
+.admin-danger {
+  border-color: var(
+    --gds-color-status-critical-border,
+    var(--gds-color-border-default)
+  );
+}
