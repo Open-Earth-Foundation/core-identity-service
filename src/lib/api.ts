@@ -36,8 +36,10 @@ export function apiHandler(handler: Handler) {
           { status: err.statusCode, message: err.message },
           "request error",
         );
+        // A code, when the error has one, lets a form react without reading the message.
+        const code = typeof err.code === "string" ? err.code : undefined;
         return NextResponse.json(
-          { error: { message: err.message } },
+          { error: code ? { message: err.message, code } : { message: err.message } },
           { status: err.statusCode },
         );
       }

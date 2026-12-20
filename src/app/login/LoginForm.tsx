@@ -2,18 +2,139 @@
 
 import { TextField } from "@oef/gds-react";
 import Link from "next/link";
-import { AuthCard, AuthSubmit, formValues, postJson } from "@/components/AuthCard";
+import { useState } from "react";
+import {
+  AuthCard,
+  AuthSubmit,
+  formValues,
+  postJson,
+  useSignInTitle,
+} from "@/components/AuthCard";
+import { useBrand } from "@/components/BrandContext";
 import { safeReturnTo } from "@/lib/safe-return-to";
+import { useWithReturnTo } from "@/lib/use-return-to";
 
+type Credentials = { email: string; password: string };
+
+/**
+ * Email and password first. The code step appears only when the account has an
+ * authenticator: the API answers second_factor_required after a correct password.
+ */
 export default function LoginForm() {
+  const brand = useBrand();
+  const title = useSignInTitle();
+  const withReturnTo = useWithReturnTo();
+  // Set once the password is right and the account needs a code.
+  const [credentials, setCredentials] = useState<Credentials | null>(null);
+  const [recovery, setRecovery] = useState(false);
+
+  const signedIn = () => {
+    // returnTo brings the user back to /oauth/authorize or /consent after
+    // login. Only a path on this site is accepted.
+    const returnTo = new URLSearchParams(window.location.search).get(
+      "returnTo",
+    );
+    window.location.assign(safeReturnTo(returnTo));
+  };
+
+  if (credentials) {
+    return (
+      <AuthCard
+        // A fresh card per step, so an error from one step doesn't stay on the next.
+        key="code"
+        title={recovery ? "Enter a recovery code" : "Enter your code"}
+        lead={
+          recovery
+            ? "Use one of the recovery codes you saved when you set up your authenticator. Each works once."
+            : `Open your authenticator app and enter the 6-digit code for ${credentials.email}.`
+        }
+        footer={
+          <>
+            <button
+              type="button"
+              className="auth-link"
+              onClick={() => setRecovery(!recovery)}
+            >
+              {recovery
+                ? "Use your authenticator instead"
+                : "Use a recovery code instead"}
+            </button>
+            <button
+              type="button"
+              className="auth-link"
+              onClick={() => {
+                setCredentials(null);
+                setRecovery(false);
+              }}
+            >
+              Back
+            </button>
+          </>
+        }
+      >
+        {({ csrfToken, setError, busy, setBusy }) => (
+          <form
+            className="auth-form"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              setError("");
+              setBusy(true);
+              const { securityToken } = formValues(event);
+              try {
+                const result = await postJson("/api/auth/login/", {
+                  ...credentials,
+                  securityToken,
+                  csrfToken,
+                });
+                if (!result.ok) {
+                  const err = result.data.error as
+                    { message?: string } | undefined;
+                  setError(err?.message || "Sign-in failed.");
+                  setBusy(false);
+                  return;
+                }
+                signedIn();
+              } catch {
+                setError("Sign-in failed.");
+                setBusy(false);
+              }
+            }}
+          >
+            <TextField
+              key={recovery ? "recovery" : "code"}
+              label={recovery ? "Recovery code" : "Authenticator code"}
+              name="securityToken"
+              type="text"
+              required
+              autoFocus
+              autoComplete="one-time-code"
+              inputMode={recovery ? "text" : "numeric"}
+              spellCheck={false}
+            />
+            <AuthSubmit busy={busy} disabled={!csrfToken}>
+              {busy ? "Checking…" : "Continue"}
+            </AuthSubmit>
+          </form>
+        )}
+      </AuthCard>
+    );
+  }
+
   return (
     <AuthCard
-      title="Sign in"
-      lead="Use your email and password. If you use an authenticator, enter the code too."
+      key="password"
+      title={title}
+      lead={
+        brand.clientName
+          ? "Use your OpenEarth Identity account: one account for every app that uses it."
+          : "Use your email and password."
+      }
       footer={
         <>
-          <Link href="/signup/">Create an account</Link>
-          <Link href="/forgot-password/">Forgot password</Link>
+          <span>
+            New here?{" "}
+            <Link href={withReturnTo("/signup/")}>Create an account</Link>
+          </span>
         </>
       }
     >
@@ -25,36 +146,29 @@ export default function LoginForm() {
             setError("");
             setBusy(true);
             const values = formValues(event);
+            const entered = {
+              email: values.email || "",
+              password: values.password || "",
+            };
             try {
-              const check = await fetch(
-                `/api/auth/2fa/status/?email=${encodeURIComponent(values.email || "")}`,
-                { credentials: "include" },
-              );
-              const status = (await check.json()) as {
-                data?: { enabled?: boolean };
-              };
-              if (status.data?.enabled && !values.securityToken) {
-                setError("Enter your authenticator or recovery code.");
-                setBusy(false);
-                return;
-              }
-
               const result = await postJson("/api/auth/login/", {
-                ...values,
+                ...entered,
                 csrfToken,
               });
               if (!result.ok) {
-                const err = result.data.error as { message?: string } | undefined;
+                const err = result.data.error as
+                  { message?: string; code?: string } | undefined;
+                if (err?.code === "second_factor_required") {
+                  // The password was right; ask for the code next.
+                  setCredentials(entered);
+                  setBusy(false);
+                  return;
+                }
                 setError(err?.message || "Sign-in failed.");
                 setBusy(false);
                 return;
               }
-              // returnTo brings the user back to /oauth/authorize or /consent
-              // after login. Only a path on this site is accepted.
-              const returnTo = new URLSearchParams(window.location.search).get(
-                "returnTo",
-              );
-              window.location.assign(safeReturnTo(returnTo));
+              signedIn();
             } catch {
               setError("Sign-in failed.");
               setBusy(false);
@@ -68,20 +182,21 @@ export default function LoginForm() {
             required
             autoComplete="username"
           />
-          <TextField
-            label="Password"
-            name="password"
-            type="password"
-            required
-            autoComplete="current-password"
-          />
-          <TextField
-            label="Authenticator or recovery code"
-            name="securityToken"
-            type="text"
-            autoComplete="one-time-code"
-            description="Only if two-factor authentication is enabled"
-          />
+          <div className="auth-field-with-link">
+            <TextField
+              label="Password"
+              name="password"
+              type="password"
+              required
+              autoComplete="current-password"
+            />
+            <Link
+              href={withReturnTo("/forgot-password/")}
+              className="auth-field-link"
+            >
+              Forgot password?
+            </Link>
+          </div>
           <AuthSubmit busy={busy} disabled={!csrfToken}>
             {busy ? "Signing in…" : "Sign in"}
           </AuthSubmit>
