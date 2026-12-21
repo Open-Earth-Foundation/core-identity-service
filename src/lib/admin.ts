@@ -32,6 +32,30 @@ export async function requireAdmin(): Promise<{ userId: string; email: string }>
 }
 
 /**
+ * Apps listed in `IDENTITY_PROTECTED_CLIENTS`, comma separated client IDs: the
+ * ones the platform itself signs in with, such as the Digital Service shell.
+ * Deleting one, or giving it a new secret, would stop everyone signing in to it
+ * until its own settings changed too, so the admin pages and API refuse both.
+ * Its name, logo and redirect URIs can still be changed.
+ */
+export function isProtectedClient(clientId: string): boolean {
+  return (process.env.IDENTITY_PROTECTED_CLIENTS ?? "")
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .includes(clientId);
+}
+
+/** @throws a 409 when the client is protected. */
+export function assertNotProtected(clientId: string, change: string): void {
+  if (isProtectedClient(clientId)) {
+    throw createHttpError.Conflict(
+      `${clientId} is a protected app (IDENTITY_PROTECTED_CLIENTS), so it can't be ${change}.`,
+    );
+  }
+}
+
+/**
  * Refuses a change sent from another site's page. Browsers send Origin with
  * every POST, PATCH and DELETE; a script such as curl sends none and still
  * needs an admin's session cookie.

@@ -5,7 +5,11 @@ import AuthorizationCodeService from "@/backend/oauth/AuthorizationCodeService";
 import AuthorizationService from "@/backend/oauth/AuthorizationService";
 import ClientService, { ClientDto } from "@/backend/oauth/ClientService";
 import { authenticateClient } from "@/backend/oauth/ClientAuthentication";
-import { assertSameOrigin } from "@/lib/admin";
+import {
+  assertNotProtected,
+  assertSameOrigin,
+  isProtectedClient,
+} from "@/lib/admin";
 import RefreshTokenService from "@/backend/oauth/RefreshTokenService";
 import { hasActiveGrant, recordGrant } from "@/backend/oauth/grants";
 import { sha256Hex } from "@/lib/crypto";
@@ -69,6 +73,32 @@ describe("admin changes from a browser (no DB)", () => {
     expect(() => assertSameOrigin(request("https://evil.example"))).toThrow(
       "Cross-site request refused.",
     );
+  });
+});
+
+describe("protected apps (no DB)", () => {
+  const before = process.env.IDENTITY_PROTECTED_CLIENTS;
+  afterAll(() => {
+    if (before === undefined) delete process.env.IDENTITY_PROTECTED_CLIENTS;
+    else process.env.IDENTITY_PROTECTED_CLIENTS = before;
+  });
+
+  it("refuses to delete a listed app or give it a new secret", () => {
+    process.env.IDENTITY_PROTECTED_CLIENTS = "ds-shell, other-app";
+    expect(isProtectedClient("ds-shell")).toBe(true);
+    expect(isProtectedClient("other-app")).toBe(true);
+    expect(() => assertNotProtected("ds-shell", "deleted")).toThrow(
+      "ds-shell is a protected app (IDENTITY_PROTECTED_CLIENTS), so it can't be deleted.",
+    );
+  });
+
+  it("leaves every other app alone, and all of them when none is listed", () => {
+    process.env.IDENTITY_PROTECTED_CLIENTS = "ds-shell";
+    expect(isProtectedClient("ds-shell-2")).toBe(false);
+    expect(() => assertNotProtected("dummy-app", "deleted")).not.toThrow();
+    delete process.env.IDENTITY_PROTECTED_CLIENTS;
+    expect(isProtectedClient("ds-shell")).toBe(false);
+    expect(isProtectedClient("")).toBe(false);
   });
 });
 

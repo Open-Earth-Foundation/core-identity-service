@@ -101,6 +101,8 @@ The admin pages and API are for the addresses in `IDENTITY_ADMIN_EMAILS`.
 Changes sent from a browser must come from this server's own pages: a request
 whose `Origin` is another site's gets a 403. A secret is made by the server
 (`generateSecret`, or the secret endpoint), shown once and stored as a hash.
+An app listed in `IDENTITY_PROTECTED_CLIENTS` can't be deleted or given a new
+secret (409), so nobody breaks the platform's own sign-in by mistake.
 
 `post_logout_redirect_uri` on end-session must exactly match a registered
 redirect URI for the given `client_id` (register the RP login URL too).
@@ -117,6 +119,7 @@ a page. Redirect URIs live in `OAuthClientRedirectUri` and must match exactly.
 | `OAUTH_AUDIENCE` | optional | `aud` of access tokens. Default: `PUBLIC_ORIGIN` |
 | `OAUTH_RESOURCE_SERVERS` | optional | `id:secret,id:secret` allowed to introspect. None set: nobody may |
 | `IDENTITY_ADMIN_EMAILS` | optional | Verified admin emails or `@domain` suffixes for `/api/admin/clients/` |
+| `IDENTITY_PROTECTED_CLIENTS` | optional | Client IDs that can't be deleted or given a new secret, such as the platform's own shell |
 
 ## Database
 

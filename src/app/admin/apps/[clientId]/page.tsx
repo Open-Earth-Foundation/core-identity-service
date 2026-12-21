@@ -4,12 +4,14 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import ClientService from "@/backend/oauth/ClientService";
+import { isProtectedClient } from "@/lib/admin";
 import { adminPage } from "@/lib/admin-page";
 import AdminFrame, { NotAllowed } from "../../AdminFrame";
 import AppForm from "../AppForm";
 import { appName, formatDate } from "../AppMark";
 import ConnectCard from "./ConnectCard";
 import DeletePanel from "./DeletePanel";
+import ProtectedPanel from "./ProtectedPanel";
 import SecretPanel from "./SecretPanel";
 
 type Params = { params: Promise<{ clientId: string }> };
@@ -72,11 +74,17 @@ export default async function AppPage({
               confidential={client.confidential}
               redirectUris={client.redirectUris}
             />
-            <SecretPanel
-              clientId={client.clientId}
-              confidential={client.confidential}
-            />
-            <DeletePanel clientId={client.clientId} name={name} />
+            {isProtectedClient(client.clientId) ? (
+              <ProtectedPanel name={name} />
+            ) : (
+              <>
+                <SecretPanel
+                  clientId={client.clientId}
+                  confidential={client.confidential}
+                />
+                <DeletePanel clientId={client.clientId} name={name} />
+              </>
+            )}
           </>
         }
       />

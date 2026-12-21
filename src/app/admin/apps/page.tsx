@@ -2,6 +2,7 @@ import { Alert, AppShell, Badge, Table } from "@oef/gds-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import ClientService from "@/backend/oauth/ClientService";
+import { isProtectedClient } from "@/lib/admin";
 import { adminPage } from "@/lib/admin-page";
 import AdminFrame, { NotAllowed } from "../AdminFrame";
 import { PlusIcon } from "../icons";
@@ -80,12 +81,17 @@ export default async function AppsPage({
                       <div className="admin-app">
                         <AppMark name={name} logoUri={app.logoUri} />
                         <div>
-                          <Link
-                            className="admin-app__name"
-                            href={`/admin/apps/${app.clientId}/`}
-                          >
-                            {name}
-                          </Link>
+                          <div className="admin-app__title">
+                            <Link
+                              className="admin-app__name"
+                              href={`/admin/apps/${app.clientId}/`}
+                            >
+                              {name}
+                            </Link>
+                            {isProtectedClient(app.clientId) ? (
+                              <Badge kind="info">Protected</Badge>
+                            ) : null}
+                          </div>
                           {description ? (
                             <p className="admin-app__desc">{description}</p>
                           ) : null}

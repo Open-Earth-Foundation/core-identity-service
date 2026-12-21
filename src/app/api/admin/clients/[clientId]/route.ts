@@ -1,7 +1,11 @@
 import createHttpError from "http-errors";
 import { NextResponse } from "next/server";
 import ClientService from "@/backend/oauth/ClientService";
-import { assertSameOrigin, requireAdmin } from "@/lib/admin";
+import {
+  assertNotProtected,
+  assertSameOrigin,
+  requireAdmin,
+} from "@/lib/admin";
 import { apiHandler } from "@/lib/api";
 import { updateClientRequest } from "@/lib/client-validation";
 
@@ -27,11 +31,15 @@ export const PATCH = apiHandler(async (req, ctx) => {
   return NextResponse.json({ data: client });
 });
 
-/** Deletes a client with its grants, codes and refresh tokens. Admin only. */
+/**
+ * Deletes a client with its grants, codes and refresh tokens. Admin only, and
+ * never a protected client.
+ */
 export const DELETE = apiHandler(async (req, ctx) => {
   assertSameOrigin(req);
   await requireAdmin();
   const { clientId } = await ctx.params;
+  assertNotProtected(clientId, "deleted");
 
   if (!(await ClientService.delete(clientId))) {
     throw createHttpError.NotFound("No client with that id");
