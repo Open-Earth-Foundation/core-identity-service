@@ -1,6 +1,6 @@
 /** Calls the admin API from an admin page. Throws an AdminApiError on failure. */
 export async function adminRequest<T>(
-  method: "POST" | "PATCH" | "DELETE",
+  method: "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   body?: unknown,
 ): Promise<T> {

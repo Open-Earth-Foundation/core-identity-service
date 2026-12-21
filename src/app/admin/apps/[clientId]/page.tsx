@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
+import DeveloperService from "@/backend/DeveloperService";
 import ClientService from "@/backend/oauth/ClientService";
 import { isProtectedClient } from "@/lib/admin";
 import { adminPage } from "@/lib/admin-page";
@@ -11,8 +12,10 @@ import AppForm from "../AppForm";
 import { appName, formatDate } from "../AppMark";
 import ConnectCard from "./ConnectCard";
 import DeletePanel from "./DeletePanel";
+import DeveloperPanel from "./DeveloperPanel";
 import ProtectedPanel from "./ProtectedPanel";
 import SecretPanel from "./SecretPanel";
+import TestModePanel from "./TestModePanel";
 
 type Params = { params: Promise<{ clientId: string }> };
 
@@ -35,6 +38,10 @@ export default async function AppPage({
   if (!client) notFound();
   const { created } = await searchParams;
   const name = appName(client.name);
+  const isProtected = isProtectedClient(client.clientId);
+  const approval = client.ownerUserId
+    ? await DeveloperService.approval(client.ownerUserId)
+    : null;
   // As /.well-known/openid-configuration works it out, without a Request here.
   const host = (await headers()).get("host");
   const issuer = (
@@ -74,7 +81,22 @@ export default async function AppPage({
               confidential={client.confidential}
               redirectUris={client.redirectUris}
             />
-            {isProtectedClient(client.clientId) ? (
+            {client.ownerUserId && approval ? (
+              <DeveloperPanel
+                sub={client.ownerUserId}
+                email={client.ownerEmail}
+                approved={approval.approved}
+                approvedAt={approval.approvedAt}
+              />
+            ) : null}
+            {client.ownerUserId && !isProtected ? (
+              <TestModePanel
+                clientId={client.clientId}
+                testing={client.testing}
+                ownerEmail={client.ownerEmail}
+              />
+            ) : null}
+            {isProtected ? (
               <ProtectedPanel name={name} />
             ) : (
               <>

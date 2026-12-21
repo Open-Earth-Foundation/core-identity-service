@@ -91,6 +91,9 @@ export default async function AppsPage({
                             {isProtectedClient(app.clientId) ? (
                               <Badge kind="info">Protected</Badge>
                             ) : null}
+                            {app.testing ? (
+                              <Badge kind="warning">Testing</Badge>
+                            ) : null}
                           </div>
                           {description ? (
                             <p className="admin-app__desc">{description}</p>
@@ -122,8 +125,13 @@ export default async function AppsPage({
                       </span>
                     </Table.Cell>
                     <Table.Cell>
-                      <span className="admin-muted">
-                        {formatDate(app.created)}
+                      <span className="admin-registered">
+                        <span>{formatDate(app.created)}</span>
+                        <span className="admin-muted">
+                          {app.ownerUserId
+                            ? `by ${app.ownerEmail ?? "a developer"}`
+                            : "by the Tech Team"}
+                        </span>
                       </span>
                     </Table.Cell>
                   </Table.Row>

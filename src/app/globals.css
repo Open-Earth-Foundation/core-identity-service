@@ -263,6 +263,22 @@ body {
   gap: var(--gds-space-gap-xs);
 }
 
+.admin-registered {
+  display: grid;
+  gap: 2px;
+  font: var(--gds-type-text-sm);
+  white-space: nowrap;
+}
+
+.admin-developer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gds-space-gap-xs);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .admin-app__name {
   font: var(--gds-type-label-md);
   color: var(--gds-color-text-primary);
