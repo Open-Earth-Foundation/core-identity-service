@@ -53,7 +53,16 @@ export default function AdminFrame({
         }
         actions={
           <>
-            <span className="admin-user">{email}</span>
+            <Link className="admin-user" href="/account/security/">
+              {email ? (
+                <>
+                  <span className="admin-visually-hidden">Your account: </span>
+                  {email}
+                </>
+              ) : (
+                "Your account"
+              )}
+            </Link>
             <Button
               variant="ghost"
               size="sm"
@@ -71,7 +80,6 @@ export default function AdminFrame({
           href="/admin/apps/"
           icon={<AppsIcon />}
           current={section === "apps"}
-          aria-current={section === "apps" ? "page" : undefined}
         >
           Apps
         </AppShell.NavItem>

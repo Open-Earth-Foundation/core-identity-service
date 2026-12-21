@@ -16,7 +16,8 @@ export default function CopyField({
   value: string;
 }) {
   const id = useId();
-  const [copied, setCopied] = useState(false);
+  // What the last click did, for a couple of seconds. Screen readers hear it too.
+  const [status, setStatus] = useState<"copied" | "failed" | null>(null);
   return (
     <div className="admin-copy">
       <div className="gds-text-field admin-copy__field">
@@ -38,13 +39,27 @@ export default function CopyField({
         iconStart={<CopyIcon />}
         aria-label={`Copy ${label.toLowerCase()}`}
         onClick={async () => {
-          await navigator.clipboard.writeText(value);
-          setCopied(true);
-          setTimeout(() => setCopied(false), 2000);
+          try {
+            // Fails outside a secure context or without permission.
+            await navigator.clipboard.writeText(value);
+            setStatus("copied");
+          } catch {
+            // Selects the value, ready to copy by hand.
+            document.getElementById(id)?.focus();
+            setStatus("failed");
+          }
+          setTimeout(() => setStatus(null), 2000);
         }}
       >
-        {copied ? "Copied" : "Copy"}
+        {status === "copied" ? "Copied" : "Copy"}
       </Button>
+      <span className="admin-visually-hidden" role="status">
+        {status === "copied"
+          ? `${label} copied`
+          : status === "failed"
+            ? `Couldn't copy. Select the ${label.toLowerCase()} and copy it yourself.`
+            : ""}
+      </span>
     </div>
   );
 }

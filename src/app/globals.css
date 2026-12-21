@@ -133,7 +133,9 @@ body {
 .auth-footer {
   display: flex;
   flex-wrap: wrap;
+  justify-content: space-between;
   gap: var(--gds-space-3);
+  color: var(--gds-color-text-secondary);
   font: var(--gds-type-text-sm);
 }
 
@@ -145,11 +147,6 @@ body {
 .auth-footer a:hover,
 .auth-link:hover {
   text-decoration: underline;
-}
-
-.auth-footer {
-  justify-content: space-between;
-  color: var(--gds-color-text-secondary);
 }
 
 .auth-link {
@@ -225,9 +222,18 @@ body {
   color: var(--gds-color-text-secondary);
 }
 
+/* The admin's email, a link to their account: the side nav that also has
+   one is hidden on narrow screens. */
 .admin-user {
   font: var(--gds-type-text-sm);
   color: var(--gds-color-text-secondary);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.admin-user:hover {
+  color: var(--gds-color-text-primary);
+  text-decoration: underline;
 }
 
 /* A link in the GDS button's look (GDS 0.1.0's Button only renders a button). */
@@ -375,7 +381,10 @@ body {
   padding-bottom: var(--gds-space-inset-sm);
 }
 
-.admin-textarea:focus-within {
+/* GDS marks a focused field through its own TextField. These plain inputs
+   (a textarea, the read-only copy fields) need the same border. */
+.admin-textarea:focus-within,
+.admin-copy__field .gds-text-field__control:focus-within {
   border-color: var(--gds-input-border-focus);
 }
 

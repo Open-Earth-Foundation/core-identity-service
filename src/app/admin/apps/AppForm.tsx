@@ -11,7 +11,7 @@ import {
 } from "@oef/gds-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type FormEvent, type ReactNode, useId, useState } from "react";
+import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
 import type { ClientDto } from "@/backend/oauth/ClientService";
 import { AdminApiError, adminRequest } from "../admin-api";
 import AppMark, { appDescription, appName } from "./AppMark";
@@ -33,6 +33,8 @@ export default function AppForm({
   aside?: ReactNode;
 }) {
   const router = useRouter();
+  const formRef = useRef<HTMLFormElement>(null);
+  const trustedHelpId = useId();
   const [name, setName] = useState(client ? appName(client.name) : "");
   const [description, setDescription] = useState(
     client ? (appDescription(client.description) ?? "") : "",
@@ -68,12 +70,29 @@ export default function AppForm({
     .map((uri) => uri.trim())
     .filter(Boolean);
 
+  /**
+   * Shows the problems by field, and moves focus to the first one so its
+   * message is read out.
+   */
+  function showErrors(found: Errors) {
+    setErrors(found);
+    if (Object.keys(found).length === 0) return;
+    // Once React has drawn the messages.
+    requestAnimationFrame(() =>
+      formRef.current
+        ?.querySelector<HTMLElement>(
+          ".gds-text-field[data-invalid] :is(input, textarea)",
+        )
+        ?.focus(),
+    );
+  }
+
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaved(false);
     setProblem(null);
     const found = check({ name, logoUri, uris });
-    setErrors(found);
+    showErrors(found);
     if (Object.keys(found).length > 0) return;
 
     setBusy(true);
@@ -120,7 +139,7 @@ export default function AppForm({
             byField[field] ??= issue.message;
           }
         }
-        setErrors(byField);
+        showErrors(byField);
         if (Object.keys(byField).length === 0) setProblem(err.message);
       } else {
         setProblem(
@@ -134,7 +153,12 @@ export default function AppForm({
 
   return (
     <div className="admin-columns">
-      <form className="admin-stack" onSubmit={onSubmit} noValidate>
+      <form
+        ref={formRef}
+        className="admin-stack"
+        onSubmit={onSubmit}
+        noValidate
+      >
         {problem ? (
           <Alert kind="critical" title="The app wasn't saved" role="alert">
             {problem}
@@ -208,10 +232,14 @@ export default function AppForm({
               </RadioGroup>
             ) : null}
             <div className="admin-field">
-              <Switch checked={trusted} onCheckedChange={setTrusted}>
+              <Switch
+                checked={trusted}
+                onCheckedChange={setTrusted}
+                aria-describedby={trustedHelpId}
+              >
                 Trusted app
               </Switch>
-              <p className="gds-text-field__help">
+              <p id={trustedHelpId} className="gds-text-field__help">
                 Only for apps OpenEarth runs itself. People aren&apos;t asked to
                 share their name and email with it: they go straight in.
               </p>
@@ -260,6 +288,7 @@ function SignInPreview({
     <Card title="On the sign-in page">
       <div
         className="admin-preview"
+        role="group"
         aria-label={`Preview: Sign in to ${shown}`}
       >
         <span className="admin-preview__brand">

@@ -72,7 +72,7 @@ export default function TestModePanel({
             />
             <Dialog.Popup
               title="Put the app back in testing?"
-              description={`Only ${developer} will be able to sign in. Everyone else is signed out of it when their session runs out.`}
+              description={`Only ${developer} will be able to sign in. Everyone else loses access, as if they had removed the app: it can no longer renew their sign-in, and they are asked for permission again if it opens later.`}
               footer={
                 <>
                   <Dialog.Close
