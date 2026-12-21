@@ -2,25 +2,25 @@
 
 import { Card } from "@oef/gds-react";
 import Link from "next/link";
+import { AuthPage } from "@/components/AuthCard";
 
 export default function ResetSuccessfulPage() {
   return (
-    <div className="auth-shell">
+    <AuthPage>
       <Card
         className="auth-card"
         elevated
-        eyebrow="OpenEarth Identity"
-        title="Password updated"
         footer={
           <div className="auth-footer">
             <Link href="/login/">Sign in</Link>
           </div>
         }
       >
+        <h1 className="auth-title">Password updated</h1>
         <p className="auth-lead">
           Your password has been changed. You can sign in now.
         </p>
       </Card>
-    </div>
+    </AuthPage>
   );
 }

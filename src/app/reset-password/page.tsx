@@ -4,7 +4,13 @@ import { TextField } from "@oef/gds-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
-import { AuthCard, AuthSubmit, formValues, postJson } from "@/components/AuthCard";
+import {
+  AuthCard,
+  AuthPage,
+  AuthSubmit,
+  formValues,
+  postJson,
+} from "@/components/AuthCard";
 
 function ResetForm() {
   const router = useRouter();
@@ -59,9 +65,9 @@ export default function ResetPasswordPage() {
   return (
     <Suspense
       fallback={
-        <div className="auth-shell">
+        <AuthPage>
           <p className="auth-lead">Loading…</p>
-        </div>
+        </AuthPage>
       }
     >
       <ResetForm />

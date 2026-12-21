@@ -2,21 +2,21 @@
 
 import { Button, Card } from "@oef/gds-react";
 import Link from "next/link";
+import { AuthPage } from "@/components/AuthCard";
 
 export function HomeUnauthenticated() {
   return (
-    <div className="auth-shell">
+    <AuthPage identityOnly>
       <Card
         className="auth-card"
         elevated
-        eyebrow="OpenEarth Identity"
-        title="Sign in to continue"
         footer={
           <div className="auth-footer">
             <Link href="/signup/">Create an account</Link>
           </div>
         }
       >
+        <h1 className="auth-title">Sign in to continue</h1>
         <p className="auth-lead">
           Credential login, 2FA, and account flows for the GCoM Digital Service.
         </p>
@@ -24,6 +24,6 @@ export function HomeUnauthenticated() {
           Sign in
         </Button>
       </Card>
-    </div>
+    </AuthPage>
   );
 }

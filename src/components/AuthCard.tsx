@@ -21,13 +21,40 @@ type Props = {
 };
 
 /**
- * Loads a CSRF token and wraps auth forms in a page with the brand of the app
- * that sent the person here: its logo and name at the top, "Secured by
- * OpenEarth Identity" at the bottom.
+ * The page around the sign-in pages: the brand of the app that sent the person
+ * here (its logo and name) at the top, "Secured by OpenEarth Identity" at the
+ * bottom.
  */
-export function AuthCard({ title, lead, children, footer, identityOnly, className }: Props) {
+export function AuthPage({
+  identityOnly,
+  children,
+}: {
+  /** OpenEarth Identity's own pages never take a client's brand. */
+  identityOnly?: boolean;
+  children: ReactNode;
+}) {
   const clientBrand = useBrand();
   const brand = identityOnly ? IDENTITY_BRAND : clientBrand;
+  return (
+    <div className="auth-page">
+      <header className="auth-header">
+        <BrandLockup brand={brand} />
+      </header>
+      <main className="auth-main">{children}</main>
+      {brand.clientName ? (
+        <footer className="auth-page-footer">
+          <ShieldIcon />
+          <span>
+            Secured by <strong>OpenEarth Identity</strong>
+          </span>
+        </footer>
+      ) : null}
+    </div>
+  );
+}
+
+/** Loads a CSRF token and wraps an auth form in a card on an AuthPage. */
+export function AuthCard({ title, lead, children, footer, identityOnly, className }: Props) {
   const [csrfToken, setCsrfToken] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -53,33 +80,20 @@ export function AuthCard({ title, lead, children, footer, identityOnly, classNam
   }, []);
 
   return (
-    <div className="auth-page">
-      <header className="auth-header">
-        <BrandLockup brand={brand} />
-      </header>
-      <main className="auth-main">
-        <Card
-          className={["auth-card", className].filter(Boolean).join(" ")}
-          elevated
-          footer={footer ? <div className="auth-footer">{footer}</div> : undefined}
-        >
-          <h1 className="auth-title">{title}</h1>
-          {lead ? <p className="auth-lead">{lead}</p> : null}
-          {error ? (
-            <Alert kind="critical" title={error} className="auth-alert" />
-          ) : null}
-          {children({ csrfToken, setError, busy, setBusy })}
-        </Card>
-      </main>
-      {brand.clientName ? (
-        <footer className="auth-page-footer">
-          <ShieldIcon />
-          <span>
-            Secured by <strong>OpenEarth Identity</strong>
-          </span>
-        </footer>
-      ) : null}
-    </div>
+    <AuthPage identityOnly={identityOnly}>
+      <Card
+        className={["auth-card", className].filter(Boolean).join(" ")}
+        elevated
+        footer={footer ? <div className="auth-footer">{footer}</div> : undefined}
+      >
+        <h1 className="auth-title">{title}</h1>
+        {lead ? <p className="auth-lead">{lead}</p> : null}
+        {error ? (
+          <Alert kind="critical" title={error} className="auth-alert" />
+        ) : null}
+        {children({ csrfToken, setError, busy, setBusy })}
+      </Card>
+    </AuthPage>
   );
 }
 
