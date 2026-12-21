@@ -51,4 +51,29 @@ export const updateClientRequest = z.object({
   description: langMap(2000).optional(),
   firstParty: z.boolean().optional(),
   logoUri: logoUri.nullable().optional(),
+  // In testing, only the app's developer can sign in.
+  testing: z.boolean().optional(),
+});
+
+/**
+ * POST /api/developer/clients/: what a developer sets on their own app. Trust,
+ * test mode and the secret are not theirs to choose, so any other field is
+ * refused.
+ */
+export const developerNewClientRequest = z.strictObject({
+  redirectUris,
+  name: langMap(64).refine(
+    (names) => Boolean(names.en),
+    "An English name is required",
+  ),
+  description: langMap(2000).optional(),
+  logoUri: logoUri.optional(),
+});
+
+/** PATCH /api/developer/clients/{clientId}/: a field left out stays as it is. */
+export const developerUpdateClientRequest = z.strictObject({
+  redirectUris: redirectUris.optional(),
+  name: langMap(64).optional(),
+  description: langMap(2000).optional(),
+  logoUri: logoUri.nullable().optional(),
 });

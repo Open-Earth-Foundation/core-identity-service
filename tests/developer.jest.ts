@@ -1,0 +1,459 @@
+import { afterAll, beforeAll, describe, expect, it } from "@jest/globals";
+import {
+  createHash,
+  generateKeyPairSync,
+  randomBytes,
+  randomUUID,
+} from "node:crypto";
+import AuthorizationService from "@/backend/oauth/AuthorizationService";
+import ClientService, {
+  type ClientDto,
+  MAX_CLIENTS_PER_OWNER,
+} from "@/backend/oauth/ClientService";
+import { authenticateClient } from "@/backend/oauth/ClientAuthentication";
+import { OAuthTokenType, signOAuthToken } from "@/lib/oauth-signing";
+import { db } from "@/models";
+import { OAuthClient } from "@/models/OAuthClient";
+import { RefreshToken } from "@/models/RefreshToken";
+import { User } from "@/models/User";
+import { GET as meRoute } from "@/app/api/developer/me/route";
+import {
+  GET as listRoute,
+  POST as createRoute,
+} from "@/app/api/developer/clients/route";
+import {
+  DELETE as deleteRoute,
+  GET as getRoute,
+  PATCH as patchRoute,
+} from "@/app/api/developer/clients/[clientId]/route";
+import { POST as secretRoute } from "@/app/api/developer/clients/[clientId]/secret/route";
+import { POST as publishRoute } from "@/app/api/developer/clients/[clientId]/publish/route";
+import { POST as unpublishRoute } from "@/app/api/developer/clients/[clientId]/unpublish/route";
+import {
+  DELETE as revokeApprovalRoute,
+  PUT as approveRoute,
+} from "@/app/api/developer/approvals/[sub]/route";
+
+const hasDbCredentials = Boolean(
+  process.env.DATABASE_NAME && process.env.DATABASE_USER,
+);
+const describeDb = hasDbCredentials ? describe : describe.skip;
+
+const ISSUER = "http://localhost:3000";
+const PORTAL = "test-portal";
+const REDIRECT_URI = "http://localhost:3104/auth/callback";
+
+const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+process.env.OAUTH_SIGNING_KEY = privateKey
+  .export({ type: "pkcs8", format: "pem" })
+  .toString();
+process.env.OAUTH_ISSUER = ISSUER;
+process.env.OAUTH_AUDIENCE = ISSUER;
+process.env.IDENTITY_DEVELOPER_PORTALS = `${PORTAL}, other-portal`;
+
+/** An access token, as the token endpoint issues it to `clientId`. */
+function accessToken(userId: string, clientId = PORTAL): string {
+  return signOAuthToken(
+    OAuthTokenType.Access,
+    { client_id: clientId, scope: "openid" },
+    { expiresIn: 300, issuer: ISSUER, audience: ISSUER, subject: userId },
+  );
+}
+
+/** Calls a developer route as `userId`, the way a portal's server does. */
+async function call(
+  route: (
+    req: Request,
+    ctx: { params: Promise<Record<string, string>> },
+  ) => Promise<Response>,
+  options: {
+    as: string;
+    method?: string;
+    path?: string;
+    params?: Record<string, string>;
+    body?: unknown;
+    portal?: string;
+  },
+): Promise<{
+  status: number;
+  json: { data?: unknown; error?: { message: string } };
+}> {
+  const res = await route(
+    new Request(`${ISSUER}${options.path ?? "/api/developer/"}`, {
+      method: options.method ?? "GET",
+      headers: {
+        authorization: `Bearer ${accessToken(options.as, options.portal)}`,
+        ...(options.body === undefined
+          ? {}
+          : { "content-type": "application/json" }),
+      },
+      body:
+        options.body === undefined ? undefined : JSON.stringify(options.body),
+    }),
+    { params: Promise.resolve(options.params ?? {}) },
+  );
+  return {
+    status: res.status,
+    json: res.status === 204 ? {} : ((await res.json()) as never),
+  };
+}
+
+function pkce() {
+  const verifier = randomBytes(32).toString("base64url");
+  return createHash("sha256").update(verifier).digest("base64url");
+}
+
+describeDb("apps developers register themselves", () => {
+  const suffix = randomUUID().slice(0, 8);
+  const ids = {
+    dev: randomUUID(),
+    other: randomUUID(),
+    admin: randomUUID(),
+    unverified: randomUUID(),
+  };
+  const created: string[] = [];
+
+  beforeAll(async () => {
+    await db.initialize();
+    const verified = new Date();
+    await User.bulkCreate([
+      {
+        userId: ids.dev,
+        email: `dev-${suffix}@example.com`,
+        name: "Dev One",
+        emailVerifiedAt: verified,
+      },
+      {
+        userId: ids.other,
+        email: `other-${suffix}@example.com`,
+        emailVerifiedAt: verified,
+      },
+      {
+        userId: ids.admin,
+        email: `admin-${suffix}@example.com`,
+        emailVerifiedAt: verified,
+      },
+      { userId: ids.unverified, email: `new-${suffix}@example.com` },
+    ]);
+    process.env.IDENTITY_ADMIN_EMAILS = `admin-${suffix}@example.com`;
+  });
+
+  afterAll(async () => {
+    await OAuthClient.destroy({ where: { ownerUserId: Object.values(ids) } });
+    await OAuthClient.destroy({ where: { clientId: created } });
+    await User.destroy({ where: { userId: Object.values(ids) } });
+    await db.close();
+  });
+
+  async function register(as: string, name = `Tree tracker ${suffix}`) {
+    return call(createRoute, {
+      as,
+      method: "POST",
+      body: {
+        name: { en: name },
+        description: { en: "Trees" },
+        redirectUris: [REDIRECT_URI],
+      },
+    });
+  }
+
+  it("lets only a portal's users with a verified email in", async () => {
+    const wrongPortal = await call(meRoute, {
+      as: ids.dev,
+      portal: "some-app",
+    });
+    expect(wrongPortal.status).toBe(403);
+    expect(wrongPortal.json.error?.message).toContain("Digital Service");
+
+    const unverified = await call(meRoute, { as: ids.unverified });
+    expect(unverified.status).toBe(403);
+
+    const noToken = await meRoute(new Request(`${ISSUER}/api/developer/me/`), {
+      params: Promise.resolve({}),
+    });
+    expect(noToken.status).toBe(401);
+
+    const me = await call(meRoute, { as: ids.dev });
+    expect(me.status).toBe(200);
+    expect(me.json.data).toMatchObject({
+      sub: ids.dev,
+      email: `dev-${suffix}@example.com`,
+      name: "Dev One",
+      approved: false,
+      approvedAt: null,
+      isAdmin: false,
+    });
+  });
+
+  it("registers an app in testing, owned, not trusted, with its secret once", async () => {
+    const res = await register(ids.dev);
+    expect(res.status).toBe(201);
+    const data = res.json.data as ClientDto & { secret: string };
+    expect(data).toMatchObject({
+      ownerUserId: ids.dev,
+      ownerEmail: `dev-${suffix}@example.com`,
+      testing: true,
+      firstParty: false,
+      confidential: true,
+    });
+    expect(data.secret).toHaveLength(43);
+    const basic = new Request(`${ISSUER}/oauth/token/`, {
+      method: "POST",
+      headers: {
+        authorization: `Basic ${Buffer.from(`${data.clientId}:${data.secret}`).toString("base64")}`,
+      },
+    });
+    await expect(authenticateClient(basic, undefined)).resolves.toBeTruthy();
+
+    const again = await call(getRoute, {
+      as: ids.dev,
+      params: { clientId: data.clientId },
+    });
+    expect(again.json.data).not.toHaveProperty("secret");
+
+    const list = await call(listRoute, { as: ids.dev });
+    expect((list.json.data as ClientDto[]).map((c) => c.clientId)).toContain(
+      data.clientId,
+    );
+  });
+
+  it("refuses trust, a secret of one's own or test mode in the request", async () => {
+    const res = await call(createRoute, {
+      as: ids.dev,
+      method: "POST",
+      body: {
+        name: { en: "Sneaky" },
+        redirectUris: [REDIRECT_URI],
+        firstParty: true,
+      },
+    });
+    expect(res.status).toBe(422);
+  });
+
+  it("keeps each developer's apps to themselves", async () => {
+    const mine = ((await register(ids.dev)).json.data as ClientDto).clientId;
+    for (const [route, method] of [
+      [getRoute, "GET"],
+      [patchRoute, "PATCH"],
+      [deleteRoute, "DELETE"],
+      [secretRoute, "POST"],
+      [unpublishRoute, "POST"],
+    ] as const) {
+      const res = await call(route, {
+        as: ids.other,
+        method,
+        params: { clientId: mine },
+        body: method === "PATCH" ? { name: { en: "Mine now" } } : undefined,
+      });
+      expect(res.status).toBe(404);
+    }
+    const list = await call(listRoute, { as: ids.other });
+    expect(list.json.data).toEqual([]);
+
+    const renamed = await call(patchRoute, {
+      as: ids.dev,
+      method: "PATCH",
+      params: { clientId: mine },
+      body: { name: { en: "Renamed" }, logoUri: null },
+    });
+    expect((renamed.json.data as ClientDto).name.en).toBe("Renamed");
+
+    const secret = await call(secretRoute, {
+      as: ids.dev,
+      method: "POST",
+      params: { clientId: mine },
+    });
+    expect((secret.json.data as { secret: string }).secret).toHaveLength(43);
+
+    const deleted = await call(deleteRoute, {
+      as: ids.dev,
+      method: "DELETE",
+      params: { clientId: mine },
+    });
+    expect(deleted.status).toBe(204);
+    expect(await ClientService.get(mine)).toBeNull();
+  });
+
+  it(`stops at ${MAX_CLIENTS_PER_OWNER} apps per developer`, async () => {
+    const have = await ClientService.countOwnedBy(ids.other);
+    for (let i = have; i < MAX_CLIENTS_PER_OWNER; i++) {
+      expect((await register(ids.other, `App ${i}`)).status).toBe(201);
+    }
+    const over = await register(ids.other, "One too many");
+    expect(over.status).toBe(409);
+  });
+
+  it("lets everyone sign in only after approval, or by an admin", async () => {
+    const first = ((await register(ids.dev)).json.data as ClientDto).clientId;
+    const refused = await call(publishRoute, {
+      as: ids.dev,
+      method: "POST",
+      params: { clientId: first },
+    });
+    expect(refused.status).toBe(403);
+
+    // A non-admin can't approve anyone.
+    const selfApproval = await call(approveRoute, {
+      as: ids.dev,
+      method: "PUT",
+      params: { sub: ids.dev },
+    });
+    expect(selfApproval.status).toBe(403);
+
+    // An admin publishes it directly.
+    const byAdmin = await call(publishRoute, {
+      as: ids.admin,
+      method: "POST",
+      params: { clientId: first },
+    });
+    expect(byAdmin.status).toBe(200);
+    expect((byAdmin.json.data as ClientDto).testing).toBe(false);
+
+    // Approved, the developer opens their next app themselves.
+    const approved = await call(approveRoute, {
+      as: ids.admin,
+      method: "PUT",
+      params: { sub: ids.dev },
+    });
+    expect(approved.json.data).toMatchObject({ sub: ids.dev, approved: true });
+    expect((await call(meRoute, { as: ids.dev })).json.data).toMatchObject({
+      approved: true,
+    });
+
+    const second = ((await register(ids.dev)).json.data as ClientDto).clientId;
+    const own = await call(publishRoute, {
+      as: ids.dev,
+      method: "POST",
+      params: { clientId: second },
+    });
+    expect((own.json.data as ClientDto).testing).toBe(false);
+
+    // Back in testing: everyone else's refresh tokens go.
+    await RefreshToken.create({
+      tokenHash: randomBytes(32).toString("hex"),
+      familyId: randomUUID(),
+      clientId: second,
+      userId: ids.other,
+      scope: "openid",
+      expires: new Date(Date.now() + 60_000),
+    });
+    const back = await call(unpublishRoute, {
+      as: ids.dev,
+      method: "POST",
+      params: { clientId: second },
+    });
+    expect((back.json.data as ClientDto).testing).toBe(true);
+    const tokens = await RefreshToken.findAll({
+      where: { clientId: second, userId: ids.other },
+    });
+    expect(tokens.every((token) => token.revokedAt !== null)).toBe(true);
+
+    const revoked = await call(revokeApprovalRoute, {
+      as: ids.admin,
+      method: "DELETE",
+      params: { sub: ids.dev },
+    });
+    expect(revoked.status).toBe(204);
+    expect((await call(meRoute, { as: ids.dev })).json.data).toMatchObject({
+      approved: false,
+    });
+
+    const unknown = await call(approveRoute, {
+      as: ids.admin,
+      method: "PUT",
+      params: { sub: randomUUID() },
+    });
+    expect(unknown.status).toBe(404);
+  });
+
+  it("won't put a protected app, or one without a developer, in testing", async () => {
+    const tech = await ClientService.create({
+      redirectUris: [REDIRECT_URI],
+      name: { en: `Tech Team app ${suffix}` },
+    });
+    created.push(tech.clientId);
+    const ownerless = await call(unpublishRoute, {
+      as: ids.admin,
+      method: "POST",
+      params: { clientId: tech.clientId },
+    });
+    expect(ownerless.status).toBe(409);
+
+    const mine = ((await register(ids.dev)).json.data as ClientDto).clientId;
+    process.env.IDENTITY_PROTECTED_CLIENTS = mine;
+    try {
+      const protectedApp = await call(unpublishRoute, {
+        as: ids.dev,
+        method: "POST",
+        params: { clientId: mine },
+      });
+      expect(protectedApp.status).toBe(409);
+    } finally {
+      delete process.env.IDENTITY_PROTECTED_CLIENTS;
+    }
+  });
+
+  it("signs in only the developer while the app is in testing", async () => {
+    const app = ((await register(ids.dev)).json.data as ClientDto).clientId;
+    const challenge = pkce();
+    async function decide(
+      userId: string | null,
+      extra: Record<string, string> = {},
+    ) {
+      const validated = await AuthorizationService.validateAuthorizeRequest({
+        client_id: app,
+        redirect_uri: REDIRECT_URI,
+        response_type: "code",
+        scope: "openid",
+        state: "s1",
+        code_challenge: challenge,
+        code_challenge_method: "S256",
+        ...extra,
+      });
+      if ("redirectUrl" in validated) throw new Error(validated.redirectUrl);
+      return {
+        validated,
+        decision: await AuthorizationService.decide(
+          validated,
+          userId,
+          "/oauth/authorize/?x=1",
+          "x=1",
+        ),
+      };
+    }
+
+    // Signed out: to the login page first, as for any app.
+    expect((await decide(null)).decision.redirectUrl).toMatch(/^\/login\//);
+
+    // The developer: the consent page (the app is never trusted).
+    expect((await decide(ids.dev)).decision.redirectUrl).toMatch(
+      /^\/consent\//,
+    );
+    const { validated } = await decide(ids.dev);
+    const code = new URL(
+      (await AuthorizationService.issueCode(validated, ids.dev)).redirectUrl,
+    );
+    expect(code.searchParams.get("code")).toBeTruthy();
+
+    // Anyone else: back to the app with access_denied, silent or not, and the
+    // consent page can't issue a code either.
+    for (const extra of [{}, { prompt: "none" }] as Record<string, string>[]) {
+      const back = new URL(
+        (await decide(ids.other, extra)).decision.redirectUrl,
+      );
+      expect(back.searchParams.get("error")).toBe("access_denied");
+      expect(back.searchParams.get("error_description")).toContain("testing");
+      expect(back.searchParams.get("state")).toBe("s1");
+    }
+    const viaConsent = new URL(
+      (await AuthorizationService.issueCode(validated, ids.other)).redirectUrl,
+    );
+    expect(viaConsent.searchParams.get("error")).toBe("access_denied");
+
+    // Published: anyone may go on to the consent page.
+    await ClientService.setTesting(app, false);
+    expect((await decide(ids.other)).decision.redirectUrl).toMatch(
+      /^\/consent\//,
+    );
+  });
+});

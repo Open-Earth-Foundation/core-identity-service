@@ -1,8 +1,11 @@
 import createHttpError from "http-errors";
+import { Op } from "sequelize";
 import { randomToken } from "@/lib/crypto";
 import { OAuthClient } from "@/models/OAuthClient";
 import { OAuthClientI18N } from "@/models/OAuthClientI18N";
 import { OAuthClientRedirectUri } from "@/models/OAuthClientRedirectUri";
+import { RefreshToken } from "@/models/RefreshToken";
+import { User } from "@/models/User";
 import { hashSecret } from "./ClientAuthentication";
 
 /** Language code (ISO 639-1) to text. */
@@ -21,6 +24,12 @@ export interface ClientDto {
   logoUri: string | null;
   /** When the client was registered (ISO 8601). */
   created: string;
+  /** The developer who registered it from a portal; null for the Tech Team's apps. */
+  ownerUserId: string | null;
+  /** That developer's email, when there is one. */
+  ownerEmail: string | null;
+  /** In testing, only the owner can sign in to it. */
+  testing: boolean;
 }
 
 export interface CreateClientParams {
@@ -31,6 +40,10 @@ export interface CreateClientParams {
   secret?: string;
   firstParty?: boolean;
   logoUri?: string;
+  /** The developer registering it from a portal. Leave out for the Tech Team. */
+  ownerUserId?: string;
+  /** Start in testing: only the owner can sign in. */
+  testing?: boolean;
 }
 
 /** What an admin can change. A field left out stays as it is. */
@@ -48,13 +61,18 @@ export interface UpdateClientParams {
 type ClientWithRelations = OAuthClient & {
   i18n?: OAuthClientI18N[];
   redirectUris?: OAuthClientRedirectUri[];
+  owner?: User | null;
 };
 
-/** Loads clients with their text and URIs, in one query. */
+/** Loads clients with their text, URIs and owner's email, in one query. */
 const INCLUDE_RELATIONS = [
   { model: OAuthClientI18N, as: "i18n", required: false },
   { model: OAuthClientRedirectUri, as: "redirectUris", required: false },
+  { model: User, as: "owner", required: false, attributes: ["userId", "email"] },
 ];
+
+/** Most apps one developer may register. */
+export const MAX_CLIENTS_PER_OWNER = 10;
 
 function toDto(client: ClientWithRelations): ClientDto {
   const name: LangMap = {};
@@ -74,6 +92,9 @@ function toDto(client: ClientWithRelations): ClientDto {
     description,
     logoUri: client.logoUri ?? null,
     created: new Date(client.created).toISOString(),
+    ownerUserId: client.ownerUserId ?? null,
+    ownerEmail: client.owner?.email ?? null,
+    testing: Boolean(client.testing),
   };
 }
 
@@ -85,6 +106,21 @@ export default class ClientService {
       order: [["created", "ASC"]],
     });
     return clients.map((client) => toDto(client as ClientWithRelations));
+  }
+
+  /** The apps a developer registered, oldest first. */
+  public static async listOwnedBy(ownerUserId: string): Promise<ClientDto[]> {
+    const clients = await OAuthClient.findAll({
+      where: { ownerUserId },
+      include: INCLUDE_RELATIONS,
+      order: [["created", "ASC"]],
+    });
+    return clients.map((client) => toDto(client as ClientWithRelations));
+  }
+
+  /** How many apps a developer registered. */
+  public static async countOwnedBy(ownerUserId: string): Promise<number> {
+    return OAuthClient.count({ where: { ownerUserId } });
   }
 
   /** @returns the client, or null when the id is unknown. */
@@ -113,6 +149,8 @@ export default class ClientService {
           clientSecretHash: params.secret ? hashSecret(params.secret) : null,
           firstParty: params.firstParty ?? false,
           logoUri: params.logoUri ?? null,
+          ownerUserId: params.ownerUserId ?? null,
+          testing: params.testing ?? false,
         },
         { transaction },
       );
@@ -199,6 +237,39 @@ export default class ClientService {
       }
     });
 
+    return ClientService.get(clientId);
+  }
+
+  /**
+   * Opens an app to everyone (testing off) or puts it back in testing, where
+   * only its owner can sign in. Going back to testing also revokes the refresh
+   * tokens everyone else holds for it, so they can't stay signed in.
+   * @returns the client, or null when the id is unknown.
+   */
+  public static async setTesting(
+    clientId: string,
+    testing: boolean,
+  ): Promise<ClientDto | null> {
+    const client = await OAuthClient.findByPk(clientId);
+    if (!client) return null;
+    await OAuthClient.sequelize!.transaction(async (transaction) => {
+      await client.update({ testing }, { transaction });
+      if (testing) {
+        await RefreshToken.update(
+          { revokedAt: new Date() },
+          {
+            where: {
+              clientId,
+              revokedAt: null,
+              ...(client.ownerUserId
+                ? { userId: { [Op.ne]: client.ownerUserId } }
+                : {}),
+            },
+            transaction,
+          },
+        );
+      }
+    });
     return ClientService.get(clientId);
   }
 

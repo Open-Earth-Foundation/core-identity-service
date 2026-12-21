@@ -14,13 +14,26 @@ export interface OAuthClientAttributes {
   firstParty: boolean;
   /** The client's logo, shown on the sign-in pages (RFC 7591 logo_uri). */
   logoUri?: string | null;
+  /**
+   * The developer who registered it from a portal. Null when the Tech Team
+   * registered it in the admin pages.
+   */
+  ownerUserId?: string | null;
+  /** In testing, only the owner can sign in to it. */
+  testing: boolean;
   created?: Date;
   lastUpdated?: Date;
 }
 
 export type OAuthClientCreationAttributes = Optional<
   OAuthClientAttributes,
-  "clientSecretHash" | "firstParty" | "logoUri" | "created" | "lastUpdated"
+  | "clientSecretHash"
+  | "firstParty"
+  | "logoUri"
+  | "ownerUserId"
+  | "testing"
+  | "created"
+  | "lastUpdated"
 >;
 
 export class OAuthClient
@@ -32,6 +45,8 @@ export class OAuthClient
   declare clientSecretHash: string | null;
   declare firstParty: boolean;
   declare logoUri: string | null;
+  declare ownerUserId: string | null;
+  declare testing: boolean;
   declare created: Date;
   declare lastUpdated: Date;
 
@@ -64,6 +79,16 @@ export class OAuthClient
           type: DataTypes.STRING(2048),
           allowNull: true,
           field: "logo_uri",
+        },
+        ownerUserId: {
+          type: DataTypes.UUID,
+          allowNull: true,
+          field: "owner_user_id",
+        },
+        testing: {
+          type: DataTypes.BOOLEAN,
+          allowNull: false,
+          defaultValue: false,
         },
       },
       {

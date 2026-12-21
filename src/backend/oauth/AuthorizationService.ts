@@ -140,6 +140,8 @@ export default class AuthorizationService {
    *
    * - No session: go to the login page and come back, or with `prompt=none`
    *   answer `login_required`.
+   * - Session, but the app is in testing and the user isn't its developer:
+   *   back to the app with `access_denied`.
    * - Session, and the client is first party or the user already agreed: issue
    *   a code.
    * - Session, but the user has not agreed yet: show the consent page, or with
@@ -173,6 +175,9 @@ export default class AuthorizationService {
       };
     }
 
+    const refused = AuthorizationService.refuseInTesting(request, userId);
+    if (refused) return refused;
+
     const consented = await hasActiveGrant(request.client.clientId, userId);
     if (request.client.firstParty || consented) {
       return AuthorizationService.issueCode(request, userId);
@@ -192,6 +197,28 @@ export default class AuthorizationService {
   }
 
   /**
+   * An app in testing lets only its developer sign in. Anyone else goes back
+   * to the app with `access_denied`, with or without `prompt=none`.
+   * @returns the refusal, or null when the user may sign in.
+   */
+  public static refuseInTesting(
+    request: AuthorizeRequest,
+    userId: string,
+  ): AuthorizeDecision | null {
+    if (!request.client.testing || request.client.ownerUserId === userId) {
+      return null;
+    }
+    return {
+      redirectUrl: errorRedirect(
+        request.redirectUri,
+        request.state,
+        "access_denied",
+        "This app is in testing: only its developer can sign in.",
+      ),
+    };
+  }
+
+  /**
    * Records the user's consent, issues a code and returns the redirect to the
    * client. The grant row is written for first-party clients too, because
    * refresh and introspection check that it exists.
@@ -200,6 +227,10 @@ export default class AuthorizationService {
     request: AuthorizeRequest,
     userId: string,
   ): Promise<AuthorizeDecision> {
+    // Checked here too, because the consent page issues codes on its own.
+    const refused = AuthorizationService.refuseInTesting(request, userId);
+    if (refused) return refused;
+
     await recordGrant(request.client.clientId, userId);
 
     const code = await AuthorizationCodeService.issue({

@@ -13,22 +13,29 @@ import SessionService from "@/backend/SessionService";
  */
 export async function requireAdmin(): Promise<{ userId: string; email: string }> {
   const { user } = await SessionService.requireUser();
+  if (!isAdminUser(user)) {
+    throw createHttpError.Forbidden("Admin access required.");
+  }
+  return { userId: user.userId, email: user.email!.toLowerCase() };
+}
 
+/**
+ * Whether a user is a platform admin: a verified email in
+ * `IDENTITY_ADMIN_EMAILS`, as an address or an `@domain` suffix.
+ */
+export function isAdminUser(user: {
+  email?: string | null;
+  emailVerifiedAt?: Date | null;
+}): boolean {
   const email = user.email?.toLowerCase();
-  const allowlist = (process.env.IDENTITY_ADMIN_EMAILS ?? "")
+  if (!email || !user.emailVerifiedAt) return false;
+  return (process.env.IDENTITY_ADMIN_EMAILS ?? "")
     .split(",")
     .map((entry) => entry.trim().toLowerCase())
-    .filter(Boolean);
-
-  const allowed =
-    Boolean(email) &&
-    Boolean(user.emailVerifiedAt) &&
-    allowlist.some((entry) =>
-      entry.startsWith("@") ? email!.endsWith(entry) : email === entry,
+    .filter(Boolean)
+    .some((entry) =>
+      entry.startsWith("@") ? email.endsWith(entry) : email === entry,
     );
-  if (!allowed) throw createHttpError.Forbidden("Admin access required.");
-
-  return { userId: user.userId, email: email! };
 }
 
 /**
