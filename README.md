@@ -116,8 +116,12 @@ one of the clients in `IDENTITY_DEVELOPER_PORTALS`, for a person with a verified
 email, and no cookies. A new app is in testing, so only its developer can sign
 in (anyone else is sent back with `access_denied`), until an approved developer
 or an admin publishes it. Such an app is never trusted: people are asked first.
-A developer may register up to 10 apps. Putting an app back in testing revokes
-everyone else's refresh tokens for it.
+A developer may register up to 10 apps. Putting an app back in testing takes it
+away from everyone else, as if each of them had removed it: their refresh tokens
+are revoked and their grants deleted, so introspection reports their access
+tokens inactive and they are asked for consent again if it opens later. A code
+issued before the change is refused at the token endpoint. The `/api/developer/`
+routes stop taking a token as soon as its holder's grant for the portal is gone.
 
 `post_logout_redirect_uri` on end-session must exactly match a registered
 redirect URI for the given `client_id` (register the RP login URL too).
@@ -155,7 +159,7 @@ The values are not committed. For local development any values work.
 
 Tables: `User` (credentials and 2FA only), `Session`, `EmailToken`,
 `LoginRateLimit`, `OAuthClient`, `OAuthClientI18N`, `OAuthClientRedirectUri`, `OAuthClientAuthz`,
-`AuthorizationCode`, `RefreshToken`, `SigningKey`.
+`AuthorizationCode`, `RefreshToken`, `SigningKey`, `ApprovedDeveloper`.
 Authorization codes, refresh tokens, and session/email tokens are stored as
 SHA-256 hashes. The private signing key is never stored in the database.
 `SigningKey` holds only the public half for the JWKS. TOTP secrets are sealed
