@@ -94,7 +94,13 @@ Login is rate-limited to **5 attempts per email per 15 minutes** via
 | `/consent/` | Consent page for clients that are not first party |
 | `/api/admin/clients/`, `/api/admin/clients/{clientId}/` | Client administration (admin only): list, register, change, delete |
 | `/api/admin/clients/{clientId}/secret/` | Give a client a new secret, returned once (admin only) |
-| `/admin/apps/` | Admin pages for the same: register an app, its name, logo and redirect URIs, a new secret |
+| `/api/admin/developers/{sub}/` | Approve a developer, or take the approval back (admin only, `PUT`, `DELETE`) |
+| `/admin/apps/` | Admin pages for the same: register an app, its name, logo and redirect URIs, a new secret, who registered it and whether it is in testing |
+| `/api/developer/me/` | The caller, and whether they are an approved developer (Bearer token from a developer portal) |
+| `/api/developer/clients/`, `/api/developer/clients/{clientId}/` | A developer's own apps: list, register (in testing, with a secret shown once), change, delete |
+| `/api/developer/clients/{clientId}/secret/` | A new secret for one of the developer's apps, returned once |
+| `/api/developer/clients/{clientId}/publish/`, `/unpublish/` | Let everyone sign in, or back to testing (approved developer or admin; admin or owner) |
+| `/api/developer/approvals/{sub}/` | Approve a developer or take it back, from a portal (admin only, `PUT`, `DELETE`) |
 | `/api/account/grants/`, `/api/account/grants/{clientId}/` | List and revoke the user's grants |
 
 The admin pages and API are for the addresses in `IDENTITY_ADMIN_EMAILS`.
@@ -103,6 +109,15 @@ whose `Origin` is another site's gets a 403. A secret is made by the server
 (`generateSecret`, or the secret endpoint), shown once and stored as a hash.
 An app listed in `IDENTITY_PROTECTED_CLIENTS` can't be deleted or given a new
 secret (409), so nobody breaks the platform's own sign-in by mistake.
+
+Developers register their own apps from a portal (Digital Service): the
+`/api/developer/` routes take a Bearer access token that this server issued to
+one of the clients in `IDENTITY_DEVELOPER_PORTALS`, for a person with a verified
+email, and no cookies. A new app is in testing, so only its developer can sign
+in (anyone else is sent back with `access_denied`), until an approved developer
+or an admin publishes it. Such an app is never trusted: people are asked first.
+A developer may register up to 10 apps. Putting an app back in testing revokes
+everyone else's refresh tokens for it.
 
 `post_logout_redirect_uri` on end-session must exactly match a registered
 redirect URI for the given `client_id` (register the RP login URL too).
@@ -120,6 +135,7 @@ a page. Redirect URIs live in `OAuthClientRedirectUri` and must match exactly.
 | `OAUTH_RESOURCE_SERVERS` | optional | `id:secret,id:secret` allowed to introspect. None set: nobody may |
 | `IDENTITY_ADMIN_EMAILS` | optional | Verified admin emails or `@domain` suffixes for `/api/admin/clients/` |
 | `IDENTITY_PROTECTED_CLIENTS` | optional | Client IDs that can't be deleted or given a new secret, such as the platform's own shell |
+| `IDENTITY_DEVELOPER_PORTALS` | optional | Client IDs whose users' access tokens may call `/api/developer/` (for example `ds-shell`). None set: nobody may |
 
 ## Database
 
