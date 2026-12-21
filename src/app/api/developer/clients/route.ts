@@ -1,8 +1,5 @@
-import createHttpError from "http-errors";
 import { NextResponse } from "next/server";
-import ClientService, {
-  MAX_CLIENTS_PER_OWNER,
-} from "@/backend/oauth/ClientService";
+import ClientService from "@/backend/oauth/ClientService";
 import { apiHandler } from "@/lib/api";
 import { developerNewClientRequest } from "@/lib/client-validation";
 import { randomToken } from "@/lib/crypto";
@@ -20,18 +17,12 @@ export const GET = apiHandler(async (req) => {
 /**
  * Registers an app for the caller. It starts in testing (only they can sign
  * in), is never trusted (people are asked first), and gets a secret made here
- * and returned in this answer only.
+ * and returned in this answer only. A developer may have up to
+ * MAX_CLIENTS_PER_OWNER apps; past that the answer is a 409.
  */
 export const POST = apiHandler(async (req) => {
   const caller = await requireDeveloper(req);
   const body = developerNewClientRequest.parse(await req.json());
-  if (
-    (await ClientService.countOwnedBy(caller.userId)) >= MAX_CLIENTS_PER_OWNER
-  ) {
-    throw createHttpError.Conflict(
-      `You have ${MAX_CLIENTS_PER_OWNER} apps, the most one developer can register. Delete one to register another.`,
-    );
-  }
 
   const secret = randomToken(32);
   const client = await ClientService.create({

@@ -2,6 +2,7 @@ import createHttpError from "http-errors";
 import { Op } from "sequelize";
 import { randomToken } from "@/lib/crypto";
 import { OAuthClient } from "@/models/OAuthClient";
+import { OAuthClientAuthz } from "@/models/OAuthClientAuthz";
 import { OAuthClientI18N } from "@/models/OAuthClientI18N";
 import { OAuthClientRedirectUri } from "@/models/OAuthClientRedirectUri";
 import { RefreshToken } from "@/models/RefreshToken";
@@ -118,11 +119,6 @@ export default class ClientService {
     return clients.map((client) => toDto(client as ClientWithRelations));
   }
 
-  /** How many apps a developer registered. */
-  public static async countOwnedBy(ownerUserId: string): Promise<number> {
-    return OAuthClient.count({ where: { ownerUserId } });
-  }
-
   /** @returns the client, or null when the id is unknown. */
   public static async get(clientId: string): Promise<ClientDto | null> {
     const client = await OAuthClient.findByPk(clientId, {
@@ -131,6 +127,9 @@ export default class ClientService {
     return client ? toDto(client as ClientWithRelations) : null;
   }
 
+  /**
+   * @throws a 409 when the owner already has MAX_CLIENTS_PER_OWNER apps.
+   */
   public static async create(params: CreateClientParams): Promise<ClientDto> {
     if (params.redirectUris.length === 0) {
       throw createHttpError.BadRequest("At least one redirect URI is required.");
@@ -140,6 +139,23 @@ export default class ClientService {
 
     // Client, text and URIs are written together or not at all.
     await OAuthClient.sequelize!.transaction(async (transaction) => {
+      if (params.ownerUserId) {
+        // Locking the developer's row makes two registrations at once take
+        // turns, so they can't both pass the count.
+        await User.findByPk(params.ownerUserId, {
+          transaction,
+          lock: transaction.LOCK.NO_KEY_UPDATE,
+        });
+        const owned = await OAuthClient.count({
+          where: { ownerUserId: params.ownerUserId },
+          transaction,
+        });
+        if (owned >= MAX_CLIENTS_PER_OWNER) {
+          throw createHttpError.Conflict(
+            `You have ${MAX_CLIENTS_PER_OWNER} apps, the most one developer can register. Delete one to register another.`,
+          );
+        }
+      }
       await OAuthClient.create(
         {
           clientId,
@@ -242,8 +258,12 @@ export default class ClientService {
 
   /**
    * Opens an app to everyone (testing off) or puts it back in testing, where
-   * only its owner can sign in. Going back to testing also revokes the refresh
-   * tokens everyone else holds for it, so they can't stay signed in.
+   * only its owner can sign in.
+   *
+   * Going back to testing removes the app from everyone else, as if each of
+   * them had revoked it: their refresh tokens are revoked and their grants
+   * deleted. Introspection then reports their access tokens inactive, and
+   * they are asked for consent again if the app opens later.
    * @returns the client, or null when the id is unknown.
    */
   public static async setTesting(
@@ -254,21 +274,18 @@ export default class ClientService {
     if (!client) return null;
     await OAuthClient.sequelize!.transaction(async (transaction) => {
       await client.update({ testing }, { transaction });
-      if (testing) {
-        await RefreshToken.update(
-          { revokedAt: new Date() },
-          {
-            where: {
-              clientId,
-              revokedAt: null,
-              ...(client.ownerUserId
-                ? { userId: { [Op.ne]: client.ownerUserId } }
-                : {}),
-            },
-            transaction,
-          },
-        );
-      }
+      if (!testing) return;
+      const everyoneElse = {
+        clientId,
+        ...(client.ownerUserId
+          ? { userId: { [Op.ne]: client.ownerUserId } }
+          : {}),
+      };
+      await RefreshToken.update(
+        { revokedAt: new Date() },
+        { where: { ...everyoneElse, revokedAt: null }, transaction },
+      );
+      await OAuthClientAuthz.destroy({ where: everyoneElse, transaction });
     });
     return ClientService.get(clientId);
   }

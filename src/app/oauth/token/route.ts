@@ -2,6 +2,7 @@ import createHttpError from "http-errors";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import AuthorizationCodeService from "@/backend/oauth/AuthorizationCodeService";
+import { maySignIn } from "@/backend/oauth/AuthorizationService";
 import { authenticateClient } from "@/backend/oauth/ClientAuthentication";
 import ClientService from "@/backend/oauth/ClientService";
 import { readForm } from "@/backend/oauth/form";
@@ -80,6 +81,12 @@ async function handleAuthorizationCode(
     redirectUri: body.redirect_uri,
     codeVerifier: body.code_verifier,
   });
+  // The app may have gone back to testing since the code was issued.
+  if (!maySignIn(client, grant.userId)) {
+    throw createHttpError.BadRequest(
+      "This app is in testing: only its developer can sign in.",
+    );
+  }
 
   const issuer = getOAuthIssuer(req);
   const scope = grant.scope;

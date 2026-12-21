@@ -1,5 +1,6 @@
 import createHttpError from "http-errors";
 import ClientService, { type ClientDto } from "@/backend/oauth/ClientService";
+import { hasActiveGrant } from "@/backend/oauth/grants";
 import { isAdminUser, isProtectedClient } from "@/lib/admin";
 import { getOAuthAudience, getOAuthIssuer } from "@/lib/oauth-config";
 import { verifyAccessToken } from "@/lib/oauth-signing";
@@ -30,6 +31,10 @@ export function isDeveloperPortal(clientId: string): boolean {
  * for a person with a verified email. The developer API takes no cookies, so a
  * page on another site can't use someone's session here.
  *
+ * As with introspection, the token stops working as soon as the person's grant
+ * for the portal is gone (they revoked it, or the portal was deleted), not
+ * only when it expires.
+ *
  * @throws a 401 without a valid token, a 403 for a token from another app or a
  * person without a verified email.
  */
@@ -50,7 +55,11 @@ export async function requireDeveloper(req: Request): Promise<DeveloperCaller> {
   }
 
   const user = await User.findByPk(token.sub!);
-  if (!user || user.anonymizedAt) {
+  if (
+    !user ||
+    user.anonymizedAt ||
+    !(await hasActiveGrant(clientId, user.userId))
+  ) {
     throw createHttpError.Unauthorized("Invalid or expired access token");
   }
   if (!user.email || !user.emailVerifiedAt) {

@@ -30,8 +30,9 @@ export const GET = apiHandler(async (req) => {
     url.searchParams.toString(),
   );
   const response = redirectTo(req, decision.redirectUrl);
-  if (decision.redirectUrl.startsWith("/login/")) {
-    // The sign-in pages show the name and logo of the client that asked.
+  if (/^\/(login|consent)\//.test(decision.redirectUrl)) {
+    // The sign-in and consent pages show the name and logo of the client that
+    // asked. Set on both, so the consent page never shows an earlier client's.
     response.cookies.set(CLIENT_COOKIE, validated.client.clientId, {
       httpOnly: true,
       sameSite: "lax",

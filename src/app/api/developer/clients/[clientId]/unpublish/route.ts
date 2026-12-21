@@ -6,7 +6,8 @@ import { assertCanBeInTesting, requireDeveloper } from "@/lib/developer";
 
 /**
  * Puts an app back in testing: only its developer can sign in, and everyone
- * else's refresh tokens for it are revoked. For its developer or an admin.
+ * else loses it, as if they had revoked it (ClientService.setTesting). For its
+ * developer or an admin.
  */
 export const POST = apiHandler(async (req, ctx) => {
   const caller = await requireDeveloper(req);

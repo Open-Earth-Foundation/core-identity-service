@@ -37,6 +37,17 @@ function withParams(
   return url.toString();
 }
 
+/**
+ * Whether a user may sign in to a client: an app in testing lets only its
+ * developer in. Checked when a code is issued and again when it is redeemed.
+ */
+export function maySignIn(
+  client: Pick<OAuthClient, "testing" | "ownerUserId">,
+  userId: string,
+): boolean {
+  return !client.testing || client.ownerUserId === userId;
+}
+
 /** Redirect to the client with an OAuth error (RFC 6749 section 4.1.2.1). */
 export function errorRedirect(
   redirectUri: string,
@@ -205,9 +216,7 @@ export default class AuthorizationService {
     request: AuthorizeRequest,
     userId: string,
   ): AuthorizeDecision | null {
-    if (!request.client.testing || request.client.ownerUserId === userId) {
-      return null;
-    }
+    if (maySignIn(request.client, userId)) return null;
     return {
       redirectUrl: errorRedirect(
         request.redirectUri,

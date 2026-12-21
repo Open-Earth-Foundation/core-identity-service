@@ -5,17 +5,21 @@ import {
   randomBytes,
   randomUUID,
 } from "node:crypto";
+import AuthorizationCodeService from "@/backend/oauth/AuthorizationCodeService";
 import AuthorizationService from "@/backend/oauth/AuthorizationService";
 import ClientService, {
   type ClientDto,
   MAX_CLIENTS_PER_OWNER,
 } from "@/backend/oauth/ClientService";
 import { authenticateClient } from "@/backend/oauth/ClientAuthentication";
+import { hasActiveGrant, recordGrant } from "@/backend/oauth/grants";
 import { OAuthTokenType, signOAuthToken } from "@/lib/oauth-signing";
 import { db } from "@/models";
 import { OAuthClient } from "@/models/OAuthClient";
+import { OAuthClientAuthz } from "@/models/OAuthClientAuthz";
 import { RefreshToken } from "@/models/RefreshToken";
 import { User } from "@/models/User";
+import { POST as tokenRoute } from "@/app/oauth/token/route";
 import { GET as meRoute } from "@/app/api/developer/me/route";
 import {
   GET as listRoute,
@@ -40,7 +44,8 @@ const hasDbCredentials = Boolean(
 const describeDb = hasDbCredentials ? describe : describe.skip;
 
 const ISSUER = "http://localhost:3000";
-const PORTAL = "test-portal";
+// Unique per run: the portal is a real client row, so its users can hold grants.
+const PORTAL = `test-portal-${randomUUID().slice(0, 8)}`;
 const REDIRECT_URI = "http://localhost:3104/auth/callback";
 
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -103,6 +108,11 @@ function pkce() {
   return createHash("sha256").update(verifier).digest("base64url");
 }
 
+/** HTTP Basic credentials of a confidential client. */
+function basicAuth(clientId: string, secret: string): string {
+  return `Basic ${Buffer.from(`${clientId}:${secret}`).toString("base64")}`;
+}
+
 describeDb("apps developers register themselves", () => {
   const suffix = randomUUID().slice(0, 8);
   const ids = {
@@ -136,11 +146,16 @@ describeDb("apps developers register themselves", () => {
       { userId: ids.unverified, email: `new-${suffix}@example.com` },
     ]);
     process.env.IDENTITY_ADMIN_EMAILS = `admin-${suffix}@example.com`;
+    // Everyone signed in to the portal, so their portal tokens are live.
+    await OAuthClient.create({ clientId: PORTAL, redirectURI: REDIRECT_URI });
+    for (const userId of Object.values(ids)) {
+      await recordGrant(PORTAL, userId);
+    }
   });
 
   afterAll(async () => {
     await OAuthClient.destroy({ where: { ownerUserId: Object.values(ids) } });
-    await OAuthClient.destroy({ where: { clientId: created } });
+    await OAuthClient.destroy({ where: { clientId: [...created, PORTAL] } });
     await User.destroy({ where: { userId: Object.values(ids) } });
     await db.close();
   });
@@ -185,6 +200,18 @@ describeDb("apps developers register themselves", () => {
     });
   });
 
+  it("stops taking a portal token once the person's grant for the portal is gone", async () => {
+    await OAuthClientAuthz.destroy({
+      where: { clientId: PORTAL, userId: ids.other },
+    });
+    try {
+      const res = await call(meRoute, { as: ids.other });
+      expect(res.status).toBe(401);
+    } finally {
+      await recordGrant(PORTAL, ids.other);
+    }
+  });
+
   it("registers an app in testing, owned, not trusted, with its secret once", async () => {
     const res = await register(ids.dev);
     expect(res.status).toBe(201);
@@ -199,9 +226,7 @@ describeDb("apps developers register themselves", () => {
     expect(data.secret).toHaveLength(43);
     const basic = new Request(`${ISSUER}/oauth/token/`, {
       method: "POST",
-      headers: {
-        authorization: `Basic ${Buffer.from(`${data.clientId}:${data.secret}`).toString("base64")}`,
-      },
+      headers: { authorization: basicAuth(data.clientId, data.secret) },
     });
     await expect(authenticateClient(basic, undefined)).resolves.toBeTruthy();
 
@@ -274,13 +299,19 @@ describeDb("apps developers register themselves", () => {
     expect(await ClientService.get(mine)).toBeNull();
   });
 
-  it(`stops at ${MAX_CLIENTS_PER_OWNER} apps per developer`, async () => {
-    const have = await ClientService.countOwnedBy(ids.other);
-    for (let i = have; i < MAX_CLIENTS_PER_OWNER; i++) {
-      expect((await register(ids.other, `App ${i}`)).status).toBe(201);
-    }
-    const over = await register(ids.other, "One too many");
-    expect(over.status).toBe(409);
+  it(`stops at ${MAX_CLIENTS_PER_OWNER} apps per developer, even when they arrive at once`, async () => {
+    const owned = () =>
+      OAuthClient.count({ where: { ownerUserId: ids.other } });
+    const room = MAX_CLIENTS_PER_OWNER - (await owned());
+    const results = await Promise.all(
+      Array.from({ length: room + 2 }, (_, i) =>
+        register(ids.other, `App ${i}`),
+      ),
+    );
+    const statuses = results.map((res) => res.status).sort();
+    expect(statuses.filter((status) => status === 201)).toHaveLength(room);
+    expect(statuses.filter((status) => status === 409)).toHaveLength(2);
+    expect(await owned()).toBe(MAX_CLIENTS_PER_OWNER);
   });
 
   it("lets everyone sign in only after approval, or by an admin", async () => {
@@ -328,25 +359,31 @@ describeDb("apps developers register themselves", () => {
     });
     expect((own.json.data as ClientDto).testing).toBe(false);
 
-    // Back in testing: everyone else's refresh tokens go.
-    await RefreshToken.create({
-      tokenHash: randomBytes(32).toString("hex"),
-      familyId: randomUUID(),
-      clientId: second,
-      userId: ids.other,
-      scope: "openid",
-      expires: new Date(Date.now() + 60_000),
-    });
+    // Back in testing: everyone else loses the app, as if they had revoked
+    // it. The developer keeps theirs.
+    for (const userId of [ids.other, ids.dev]) {
+      await recordGrant(second, userId);
+      await RefreshToken.create({
+        tokenHash: randomBytes(32).toString("hex"),
+        familyId: randomUUID(),
+        clientId: second,
+        userId,
+        scope: "openid",
+        expires: new Date(Date.now() + 60_000),
+      });
+    }
     const back = await call(unpublishRoute, {
       as: ids.dev,
       method: "POST",
       params: { clientId: second },
     });
     expect((back.json.data as ClientDto).testing).toBe(true);
-    const tokens = await RefreshToken.findAll({
-      where: { clientId: second, userId: ids.other },
-    });
-    expect(tokens.every((token) => token.revokedAt !== null)).toBe(true);
+    const tokens = await RefreshToken.findAll({ where: { clientId: second } });
+    for (const token of tokens) {
+      expect(token.revokedAt === null).toBe(token.userId === ids.dev);
+    }
+    expect(await hasActiveGrant(second, ids.other)).toBe(false);
+    expect(await hasActiveGrant(second, ids.dev)).toBe(true);
 
     const revoked = await call(revokeApprovalRoute, {
       as: ids.admin,
@@ -455,5 +492,52 @@ describeDb("apps developers register themselves", () => {
     expect((await decide(ids.other)).decision.redirectUrl).toMatch(
       /^\/consent\//,
     );
+  });
+
+  it("won't redeem a code for someone else once the app is back in testing", async () => {
+    const registered = (await register(ids.dev)).json.data as ClientDto & {
+      secret: string;
+    };
+    await ClientService.setTesting(registered.clientId, false);
+    const verifier = randomBytes(32).toString("base64url");
+    const issue = (userId: string) =>
+      AuthorizationCodeService.issue({
+        clientId: registered.clientId,
+        userId,
+        redirectUri: REDIRECT_URI,
+        codeChallenge: createHash("sha256")
+          .update(verifier)
+          .digest("base64url"),
+        scope: "openid",
+      });
+    const redeem = (code: string) =>
+      tokenRoute(
+        new Request(`${ISSUER}/oauth/token/`, {
+          method: "POST",
+          headers: {
+            authorization: basicAuth(registered.clientId, registered.secret),
+            "content-type": "application/x-www-form-urlencoded",
+          },
+          body: new URLSearchParams({
+            grant_type: "authorization_code",
+            code,
+            redirect_uri: REDIRECT_URI,
+            code_verifier: verifier,
+          }).toString(),
+        }),
+        { params: Promise.resolve({}) },
+      );
+
+    // Issued while the app was open, redeemed after it went back to testing.
+    const forOther = await issue(ids.other);
+    const forDev = await issue(ids.dev);
+    await ClientService.setTesting(registered.clientId, true);
+
+    const refused = await redeem(forOther);
+    expect(refused.status).toBe(400);
+    expect(
+      ((await refused.json()) as { error: { message: string } }).error.message,
+    ).toContain("testing");
+    expect((await redeem(forDev)).status).toBe(200);
   });
 });
