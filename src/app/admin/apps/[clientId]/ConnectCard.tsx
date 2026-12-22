@@ -1,4 +1,4 @@
-import { Card } from "@oef/gds-react";
+import { Card } from "@/components/gds";
 import CopyField from "../CopyField";
 
 /** What the app's developers need: its client ID and where to find the rest. */

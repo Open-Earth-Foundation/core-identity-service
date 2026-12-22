@@ -1,8 +1,9 @@
 "use client";
 
-import { Alert, Button, Card } from "@oef/gds-react";
+import { Alert, AppShell, Button, Card, Footer, TopBar } from "@open-earth-foundation/gds-react";
 import { FormEvent, ReactNode, useEffect, useState } from "react";
 import { useBrand } from "@/components/BrandContext";
+import { OpenEarthLogo, OpenEarthMark } from "@/components/OpenEarthLogo";
 import { IDENTITY_BRAND, type Brand } from "@/lib/brand-types";
 
 type Props = {
@@ -21,9 +22,11 @@ type Props = {
 };
 
 /**
- * The page around the sign-in pages: the brand of the app that sent the person
- * here (its logo and name) at the top, "Secured by OpenEarth Identity" at the
- * bottom.
+ * The page around the sign-in pages, in GDS 1.0's frame like the Digital
+ * Service: the app that sent the person here (its logo and name) in the bar on
+ * the blue ground, the form on the pane, "Secured by OpenEarth Identity" under
+ * it, and OpenEarth's logo at the foot. OpenEarth Identity's own pages carry
+ * its name in the bar instead.
  */
 export function AuthPage({
   identityOnly,
@@ -36,20 +39,39 @@ export function AuthPage({
   const clientBrand = useBrand();
   const brand = identityOnly ? IDENTITY_BRAND : clientBrand;
   return (
-    <div className="auth-page">
-      <header className="auth-header">
-        <BrandLockup brand={brand} />
-      </header>
-      <main className="auth-main">{children}</main>
-      {brand.clientName ? (
-        <footer className="auth-page-footer">
-          <ShieldIcon />
-          <span>
-            Secured by <strong>OpenEarth Identity</strong>
-          </span>
-        </footer>
-      ) : null}
-    </div>
+    <AppShell.Root className="auth-frame">
+      <AppShell.Top>
+        <TopBar type="digital-service" start={<BrandLockup brand={brand} />} />
+      </AppShell.Top>
+      <AppShell.Main id="main" className="auth-pane">
+        <div className="auth-stage">
+          {children}
+          {brand.clientName ? <SecuredBy /> : null}
+        </div>
+      </AppShell.Main>
+      <Footer
+        className="auth-foot"
+        brand={
+          <a className="auth-foot__brand" href="https://openearth.org" aria-label="OpenEarth Foundation">
+            <OpenEarthLogo label="" className="auth-foot__logo" />
+          </a>
+        }
+      />
+    </AppShell.Root>
+  );
+}
+
+/** Under the form when an app sent the person here: who keeps the account safe. */
+function SecuredBy() {
+  return (
+    <p className="auth-secured">
+      <ShieldIcon />
+      <span>Secured by</span>
+      <span className="auth-secured__name">
+        <OpenEarthMark className="auth-secured__mark" />
+        OpenEarth Identity
+      </span>
+    </p>
   );
 }
 
@@ -97,22 +119,29 @@ export function AuthCard({ title, lead, children, footer, identityOnly, classNam
   );
 }
 
-/** The app's logo and name, or OpenEarth Identity's on its own pages. */
+/** The app's logo and name in a white tile, or OpenEarth Identity's on its own pages. */
 function BrandLockup({ brand }: { brand: Brand }) {
-  const name = brand.clientName ?? "OpenEarth Identity";
+  if (!brand.clientName) {
+    return (
+      <span className="auth-brand">
+        <OpenEarthMark className="auth-brand__swirl" />
+        <span className="auth-brand__name">OpenEarth Identity</span>
+      </span>
+    );
+  }
   return (
     <span className="auth-brand">
-      {brand.logoUri ? (
-        // A logo from the client's own site, any size: next/image would need
-        // every client's host in next.config.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img className="auth-brand__logo" src={brand.logoUri} alt="" width={32} height={32} />
-      ) : (
-        <span className="auth-brand__mark" aria-hidden="true">
-          {brand.clientName ? brand.clientName.charAt(0).toUpperCase() : <ShieldIcon />}
-        </span>
-      )}
-      <span className="auth-brand__name">{name}</span>
+      <span className="auth-brand__tile" aria-hidden="true">
+        {brand.logoUri ? (
+          // A logo from the client's own site, any size: next/image would need
+          // every client's host in next.config.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img className="auth-brand__logo" src={brand.logoUri} alt="" width={32} height={32} />
+        ) : (
+          brand.clientName.charAt(0).toUpperCase()
+        )}
+      </span>
+      <span className="auth-brand__name">{brand.clientName}</span>
     </span>
   );
 }

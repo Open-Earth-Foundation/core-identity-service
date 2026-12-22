@@ -1,6 +1,6 @@
 "use client";
 
-import { Alert, Card } from "@oef/gds-react";
+import { Alert, Card } from "@open-earth-foundation/gds-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";

@@ -1,4 +1,4 @@
-import { Card } from "@oef/gds-react";
+import { Card } from "@/components/gds";
 
 /**
  * Shown instead of the new-secret and delete panels for an app listed in

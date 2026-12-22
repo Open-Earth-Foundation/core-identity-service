@@ -1,6 +1,6 @@
 "use client";
 
-import { Alert, Button, TextField } from "@oef/gds-react";
+import { Alert, Button, TextField } from "@open-earth-foundation/gds-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AuthCard, AuthSubmit, formValues, postJson } from "@/components/AuthCard";
@@ -229,7 +229,7 @@ export default function AccountSecurityForm() {
               >
                 <Button
                   type="submit"
-                  variant="ghost"
+                  variant="tertiary"
                   disabled={!csrfToken}
                   className="auth-submit"
                 >

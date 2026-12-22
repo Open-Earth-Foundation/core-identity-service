@@ -1,6 +1,6 @@
 "use client";
 
-import { Card } from "@oef/gds-react";
+import { Card } from "@open-earth-foundation/gds-react";
 import Link from "next/link";
 import { AuthPage } from "@/components/AuthCard";
 

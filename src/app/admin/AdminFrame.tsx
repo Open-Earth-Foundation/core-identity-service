@@ -1,14 +1,16 @@
 "use client";
 
-import { AppShell, Button } from "@oef/gds-react";
+import { AppShell, Button, Tag, TopBar } from "@open-earth-foundation/gds-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
-import { AppsIcon, ShieldIcon, UserIcon } from "./icons";
+import { OpenEarthMark } from "@/components/OpenEarthLogo";
+import { AppsIcon, UserIcon } from "./icons";
 
 /**
- * The admin pages' frame: the GDS app shell, as in OpenEarth's other
- * products, with OpenEarth Identity's name and the signed-in admin.
+ * The admin pages' frame: GDS 1.0's app shell on the Digital Service's blue,
+ * like the sign-in pages, with OpenEarth Identity's name and the signed-in admin
+ * in the bar and the side navigation beside the pane.
  */
 export default function AdminFrame({
   email,
@@ -41,39 +43,42 @@ export default function AdminFrame({
 
   return (
     <AppShell.Root className="admin-shell">
-      <AppShell.TopBar
-        brand={
-          <Link className="admin-brand" href="/admin/apps/">
-            <span className="admin-brand__mark" aria-hidden="true">
-              <ShieldIcon />
-            </span>
-            <span>OpenEarth Identity</span>
-            <span className="admin-brand__tag">Admin</span>
-          </Link>
-        }
-        actions={
-          <>
-            <Link className="admin-user" href="/account/security/">
-              {email ? (
-                <>
-                  <span className="admin-visually-hidden">Your account: </span>
-                  {email}
-                </>
-              ) : (
-                "Your account"
-              )}
+      <AppShell.Top>
+        <TopBar
+          type="digital-service"
+          start={
+            <Link className="admin-brand" href="/admin/apps/">
+              <OpenEarthMark className="admin-brand__swirl" />
+              <span className="admin-brand__name">OpenEarth Identity</span>
+              <Tag on="inverse">Admin</Tag>
             </Link>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={signOut}
-              disabled={signingOut}
-            >
-              Sign out
-            </Button>
-          </>
-        }
-      />
+          }
+          account={
+            <div className="admin-account">
+              <Link className="admin-user" href="/account/security/">
+                {email ? (
+                  <>
+                    <span className="admin-visually-hidden">Your account: </span>
+                    {email}
+                  </>
+                ) : (
+                  "Your account"
+                )}
+              </Link>
+              <Button
+                variant="secondary"
+                on="inverse"
+                size="sm"
+                className="admin-sign-out"
+                onClick={signOut}
+                disabled={signingOut}
+              >
+                Sign out
+              </Button>
+            </div>
+          }
+        />
+      </AppShell.Top>
       <AppShell.SideNav aria-label="Admin">
         <AppShell.NavGroup>Manage</AppShell.NavGroup>
         <AppShell.NavItem
@@ -104,5 +109,17 @@ export function NotAllowed({ email }: { email: string }) {
         </p>
       </AppShell.Empty>
     </AdminFrame>
+  );
+}
+
+/** Above an app's title: back to the list of apps. */
+export function BackToApps() {
+  return (
+    <Link className="admin-back" href="/admin/apps/">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M19 12H5M12 19l-7-7 7-7" />
+      </svg>
+      All apps
+    </Link>
   );
 }

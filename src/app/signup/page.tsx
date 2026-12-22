@@ -1,6 +1,6 @@
 "use client";
 
-import { Checkbox, TextField } from "@oef/gds-react";
+import { Checkbox, TextField } from "@open-earth-foundation/gds-react";
 import Link from "next/link";
 import { useWithReturnTo } from "@/lib/use-return-to";
 import { useRouter } from "next/navigation";

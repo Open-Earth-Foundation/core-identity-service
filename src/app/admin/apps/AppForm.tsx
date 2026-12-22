@@ -8,12 +8,13 @@ import {
   RadioGroup,
   Switch,
   TextField,
-} from "@oef/gds-react";
+} from "@open-earth-foundation/gds-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
 import type { ClientDto } from "@/backend/oauth/ClientService";
 import { AdminApiError, adminRequest } from "../admin-api";
+import { OpenEarthMark } from "@/components/OpenEarthLogo";
 import AppMark, { appDescription, appName } from "./AppMark";
 import SecretOnce from "./SecretOnce";
 
@@ -248,15 +249,13 @@ export default function AppForm({
         </Card>
 
         <div className="admin-form-actions">
-          <Link
-            className="gds-button admin-link-button"
-            data-variant="secondary"
-            href="/admin/apps/"
+          <Button
+            variant="secondary"
+            nativeButton={false}
+            render={<Link href="/admin/apps/" />}
           >
-            <span className="gds-button__label">
-              {mode === "new" ? "Cancel" : "Back to apps"}
-            </span>
-          </Link>
+            {mode === "new" ? "Cancel" : "Back to apps"}
+          </Button>
           <Button type="submit" disabled={busy}>
             {busy
               ? "Saving…"
@@ -291,20 +290,30 @@ function SignInPreview({
         role="group"
         aria-label={`Preview: Sign in to ${shown}`}
       >
-        <span className="admin-preview__brand">
-          <AppMark name={shown} logoUri={logoUri} />
+        <span className="admin-preview__bar">
+          <span className="admin-preview__tile">
+            <AppMark name={shown} logoUri={logoUri} />
+          </span>
           <span>{shown}</span>
         </span>
-        <p className="admin-preview__title">Sign in to {shown}</p>
-        <span className="admin-preview__field" aria-hidden="true">
-          Email
-        </span>
-        <span className="admin-preview__field" aria-hidden="true">
-          Password
-        </span>
-        <span className="admin-preview__footer">
-          Secured by OpenEarth Identity
-        </span>
+        <div className="admin-preview__pane">
+          <div className="admin-preview__card">
+            <p className="admin-preview__title">Sign in to {shown}</p>
+            <span className="admin-preview__field" aria-hidden="true">
+              Email
+            </span>
+            <span className="admin-preview__field" aria-hidden="true">
+              Password
+            </span>
+            <span className="admin-preview__button" aria-hidden="true">
+              Sign in
+            </span>
+          </div>
+          <span className="admin-preview__footer">
+            <OpenEarthMark className="admin-preview__swirl" />
+            Secured by OpenEarth Identity
+          </span>
+        </div>
       </div>
     </Card>
   );

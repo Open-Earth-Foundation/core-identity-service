@@ -1,6 +1,6 @@
 "use client";
 
-import { Alert, Button } from "@oef/gds-react";
+import { Alert, Button } from "@open-earth-foundation/gds-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { AuthCard, postJson } from "@/components/AuthCard";

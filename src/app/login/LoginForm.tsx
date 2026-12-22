@@ -1,6 +1,6 @@
 "use client";
 
-import { TextField } from "@oef/gds-react";
+import { TextField } from "@open-earth-foundation/gds-react";
 import Link from "next/link";
 import { useState } from "react";
 import {

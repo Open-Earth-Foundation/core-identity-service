@@ -1,6 +1,6 @@
 "use client";
 
-import { Alert, Button, Card } from "@oef/gds-react";
+import { Alert, Button, Card } from "@open-earth-foundation/gds-react";
 import CopyField from "./CopyField";
 
 /** A new secret, shown this once: only its hash is kept. */

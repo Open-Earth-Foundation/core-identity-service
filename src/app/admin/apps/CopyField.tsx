@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@oef/gds-react";
+import { Button } from "@open-earth-foundation/gds-react";
 import { useId, useState } from "react";
 import { CopyIcon } from "../icons";
 

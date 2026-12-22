@@ -2,9 +2,10 @@
 FROM node:22-alpine AS base
 WORKDIR /app
 
-# Install dependencies from the lockfile.
+# Install dependencies from the lockfile. GDS comes from the tarballs in vendor/.
 FROM base AS deps
 COPY package.json package-lock.json ./
+COPY vendor ./vendor
 RUN npm ci
 
 # Build the app. next.config.mjs sets output: "standalone".

@@ -1,13 +1,12 @@
-import { Alert, AppShell } from "@oef/gds-react";
+import { Alert, PageHeader } from "@/components/gds";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import DeveloperService from "@/backend/DeveloperService";
 import ClientService from "@/backend/oauth/ClientService";
 import { isProtectedClient } from "@/lib/admin";
 import { adminPage } from "@/lib/admin-page";
-import AdminFrame, { NotAllowed } from "../../AdminFrame";
+import AdminFrame, { BackToApps, NotAllowed } from "../../AdminFrame";
 import AppForm from "../AppForm";
 import { appName, formatDate } from "../AppMark";
 import ConnectCard from "./ConnectCard";
@@ -52,17 +51,10 @@ export default async function AppPage({
 
   return (
     <AdminFrame email={viewer.email} section="apps">
-      <AppShell.Breadcrumb
-        items={[
-          <Link key="apps" href="/admin/apps/">
-            Apps
-          </Link>,
-          name,
-        ]}
-      />
-      <AppShell.PageHeader
+      <PageHeader
         title={name}
-        subtitle={`Registered ${formatDate(client.created)}. People who sign in to it see “Sign in to ${name}”.`}
+        context={<BackToApps />}
+        description={`Registered ${formatDate(client.created)}. People who sign in to it see “Sign in to ${name}”.`}
       />
       {created ? (
         <Alert kind="good" title={`${name} is registered`} role="status">

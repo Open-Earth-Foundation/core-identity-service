@@ -1,4 +1,4 @@
-import { Alert, AppShell, Badge, Table } from "@oef/gds-react";
+import { Alert, AppShellEmpty, Badge, Button, PageHeader, TableBody, TableCell, TableHead, TableHeaderCell, TableRoot, TableRow } from "@/components/gds";
 import type { Metadata } from "next";
 import Link from "next/link";
 import ClientService from "@/backend/oauth/ClientService";
@@ -23,19 +23,17 @@ export default async function AppsPage({
 
   return (
     <AdminFrame email={viewer.email} section="apps">
-      <AppShell.PageHeader
+      <PageHeader
         title="Apps"
-        subtitle="The apps people sign in to with their OpenEarth account. Each one shows its own name and logo on the sign-in page."
+        description="The apps people sign in to with their OpenEarth account. Each one shows its own name and logo on the sign-in page."
         actions={
-          <Link
-            className="gds-button admin-link-button"
-            href="/admin/apps/new/"
+          <Button
+            nativeButton={false}
+            iconStart={<PlusIcon />}
+            render={<Link href="/admin/apps/new/" />}
           >
-            <span className="gds-button__icon">
-              <PlusIcon />
-            </span>
-            <span className="gds-button__label">Register an app</span>
-          </Link>
+            Register an app
+          </Button>
         }
       />
 
@@ -46,29 +44,29 @@ export default async function AppsPage({
       ) : null}
 
       {apps.length === 0 ? (
-        <AppShell.Empty title="No apps yet">
+        <AppShellEmpty title="No apps yet">
           <p>
             Register an app so people can sign in to it with their OpenEarth
             account.
           </p>
-        </AppShell.Empty>
+        </AppShellEmpty>
       ) : (
         <div className="gds-table__scroll admin-table">
-          <Table.Root>
+          <TableRoot>
             <caption className="admin-visually-hidden">
               {apps.length} registered {apps.length === 1 ? "app" : "apps"}
             </caption>
-            <Table.Head>
-              <Table.Row>
-                <Table.HeaderCell scope="col">App</Table.HeaderCell>
-                <Table.HeaderCell scope="col">Client ID</Table.HeaderCell>
-                <Table.HeaderCell scope="col">Kind</Table.HeaderCell>
-                <Table.HeaderCell scope="col">Consent</Table.HeaderCell>
-                <Table.HeaderCell scope="col">Returns to</Table.HeaderCell>
-                <Table.HeaderCell scope="col">Registered</Table.HeaderCell>
-              </Table.Row>
-            </Table.Head>
-            <Table.Body>
+            <TableHead>
+              <TableRow>
+                <TableHeaderCell scope="col">App</TableHeaderCell>
+                <TableHeaderCell scope="col">Client ID</TableHeaderCell>
+                <TableHeaderCell scope="col">Kind</TableHeaderCell>
+                <TableHeaderCell scope="col">Consent</TableHeaderCell>
+                <TableHeaderCell scope="col">Returns to</TableHeaderCell>
+                <TableHeaderCell scope="col">Registered</TableHeaderCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
               {apps.map((app) => {
                 const name = appName(app.name);
                 const description = appDescription(app.description);
@@ -76,8 +74,8 @@ export default async function AppsPage({
                   ...new Set(app.redirectUris.map((uri) => new URL(uri).host)),
                 ];
                 return (
-                  <Table.Row key={app.clientId}>
-                    <Table.Cell>
+                  <TableRow key={app.clientId}>
+                    <TableCell>
                       <div className="admin-app">
                         <AppMark name={name} logoUri={app.logoUri} />
                         <div>
@@ -100,31 +98,31 @@ export default async function AppsPage({
                           ) : null}
                         </div>
                       </div>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <code className="admin-code">{app.clientId}</code>
-                    </Table.Cell>
-                    <Table.Cell>
+                    </TableCell>
+                    <TableCell>
+                      <code className="admin-code admin-code--id">{app.clientId}</code>
+                    </TableCell>
+                    <TableCell>
                       {app.confidential ? (
                         <Badge kind="neutral">Server · secret</Badge>
                       ) : (
                         <Badge kind="info">Browser · PKCE</Badge>
                       )}
-                    </Table.Cell>
-                    <Table.Cell>
+                    </TableCell>
+                    <TableCell>
                       {app.firstParty ? (
                         <Badge kind="good">Trusted</Badge>
                       ) : (
                         <Badge kind="neutral">Asks first</Badge>
                       )}
-                    </Table.Cell>
-                    <Table.Cell>
+                    </TableCell>
+                    <TableCell>
                       <span className="admin-muted">
                         {hosts[0]}
                         {hosts.length > 1 ? ` +${hosts.length - 1}` : ""}
                       </span>
-                    </Table.Cell>
-                    <Table.Cell>
+                    </TableCell>
+                    <TableCell>
                       <span className="admin-registered">
                         <span>{formatDate(app.created)}</span>
                         <span className="admin-muted">
@@ -133,12 +131,12 @@ export default async function AppsPage({
                             : "by the Tech Team"}
                         </span>
                       </span>
-                    </Table.Cell>
-                  </Table.Row>
+                    </TableCell>
+                  </TableRow>
                 );
               })}
-            </Table.Body>
-          </Table.Root>
+            </TableBody>
+          </TableRoot>
         </div>
       )}
     </AdminFrame>

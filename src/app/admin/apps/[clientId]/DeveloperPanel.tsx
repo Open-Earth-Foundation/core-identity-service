@@ -1,6 +1,6 @@
 "use client";
 
-import { Alert, Badge, Button, Card } from "@oef/gds-react";
+import { Alert, Badge, Button, Card } from "@open-earth-foundation/gds-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { adminRequest } from "../../admin-api";

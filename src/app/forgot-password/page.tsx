@@ -1,6 +1,6 @@
 "use client";
 
-import { TextField } from "@oef/gds-react";
+import { TextField } from "@open-earth-foundation/gds-react";
 import Link from "next/link";
 import { useWithReturnTo } from "@/lib/use-return-to";
 import { useRouter } from "next/navigation";

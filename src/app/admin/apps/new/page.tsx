@@ -1,8 +1,7 @@
-import { AppShell } from "@oef/gds-react";
+import { PageHeader } from "@/components/gds";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { adminPage } from "@/lib/admin-page";
-import AdminFrame, { NotAllowed } from "../../AdminFrame";
+import AdminFrame, { BackToApps, NotAllowed } from "../../AdminFrame";
 import AppForm from "../AppForm";
 
 export const metadata: Metadata = {
@@ -15,17 +14,10 @@ export default async function NewAppPage() {
 
   return (
     <AdminFrame email={viewer.email} section="apps">
-      <AppShell.Breadcrumb
-        items={[
-          <Link key="apps" href="/admin/apps/">
-            Apps
-          </Link>,
-          "Register an app",
-        ]}
-      />
-      <AppShell.PageHeader
+      <PageHeader
         title="Register an app"
-        subtitle="Give the app a name, a logo and the addresses it may send people back to. You get its client ID, and a secret if it runs on a server."
+        context={<BackToApps />}
+        description="Give the app a name, a logo and the addresses it may send people back to. You get its client ID, and a secret if it runs on a server."
       />
       <AppForm mode="new" />
     </AdminFrame>
