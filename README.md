@@ -38,6 +38,8 @@ OpenEarth logo at the foot. The 1.0.0 packages are on GitHub Packages, which
 needs a token even to read, so their published tarballs are vendored under
 `vendor/@open-earth-foundation/` and this public repo builds without one (see
 `vendor/README.md`).
+Screenshots of the pages, from the local Digital Service demo, are in
+`docs/screenshots/`.
 
 ### Auth locally (CC-1279)
 
