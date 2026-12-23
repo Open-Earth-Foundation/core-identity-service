@@ -1,24 +1,21 @@
 "use client";
 
-import { AppShell, Button, Tag, TopBar } from "@open-earth-foundation/gds-react";
+import { AppShell, Button, Tag } from "@open-earth-foundation/gds-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
-import { OpenEarthMark } from "@/components/OpenEarthLogo";
-import { AppsIcon, UserIcon } from "./icons";
+import { IdentityBar, IdentityBrand, SkipLink } from "@/components/IdentityBar";
 
 /**
- * The admin pages' frame: GDS 1.0's app shell on the Digital Service's blue,
- * like the sign-in pages, with OpenEarth Identity's name and the signed-in admin
- * in the bar and the side navigation beside the pane.
+ * The admin pages' frame, after CityCatalyst's admin: the blue bar with
+ * OpenEarth Identity's name, an Admin tag and the signed-in admin, and the page
+ * on white under it, in one centred column.
  */
 export default function AdminFrame({
   email,
-  section,
   children,
 }: {
   email: string;
-  section?: "apps";
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -42,59 +39,77 @@ export default function AdminFrame({
   }
 
   return (
-    <AppShell.Root className="admin-shell">
-      <AppShell.Top>
-        <TopBar
-          type="digital-service"
-          start={
-            <Link className="admin-brand" href="/admin/apps/">
-              <OpenEarthMark className="admin-brand__swirl" />
-              <span className="admin-brand__name">OpenEarth Identity</span>
-              <Tag on="inverse">Admin</Tag>
+    <div className="oe-page">
+      <SkipLink />
+      <IdentityBar
+        start={
+          <Link className="admin-brand" href="/admin/apps/">
+            <IdentityBrand />
+            <Tag on="inverse">Admin</Tag>
+          </Link>
+        }
+        end={
+          <>
+            <Link className="admin-user" href="/account/security/">
+              {email ? (
+                <>
+                  <span className="admin-visually-hidden">Your account: </span>
+                  {email}
+                </>
+              ) : (
+                "Your account"
+              )}
             </Link>
-          }
-          account={
-            <div className="admin-account">
-              <Link className="admin-user" href="/account/security/">
-                {email ? (
-                  <>
-                    <span className="admin-visually-hidden">Your account: </span>
-                    {email}
-                  </>
-                ) : (
-                  "Your account"
-                )}
-              </Link>
-              <Button
-                variant="secondary"
-                on="inverse"
-                size="sm"
-                className="admin-sign-out"
-                onClick={signOut}
-                disabled={signingOut}
-              >
-                Sign out
-              </Button>
-            </div>
-          }
-        />
-      </AppShell.Top>
-      <AppShell.SideNav aria-label="Admin">
-        <AppShell.NavGroup>Manage</AppShell.NavGroup>
-        <AppShell.NavItem
-          href="/admin/apps/"
-          icon={<AppsIcon />}
-          current={section === "apps"}
-        >
-          Apps
-        </AppShell.NavItem>
-        <AppShell.NavGroup>You</AppShell.NavGroup>
-        <AppShell.NavItem href="/account/security/" icon={<UserIcon />}>
-          Your account
-        </AppShell.NavItem>
-      </AppShell.SideNav>
-      <AppShell.Main>{children}</AppShell.Main>
-    </AppShell.Root>
+            <Button
+              variant="secondary"
+              on="inverse"
+              size="sm"
+              className="admin-sign-out"
+              onClick={signOut}
+              disabled={signingOut}
+            >
+              Sign out
+            </Button>
+          </>
+        }
+      />
+      <main id="main" className="admin-main">
+        {children}
+      </main>
+    </div>
+  );
+}
+
+/**
+ * A page's heading, as on CityCatalyst's admin: a way back above it, the title
+ * and what the page is for, and the page's main action on the right.
+ */
+export function AdminHeader({
+  title,
+  description,
+  context,
+  actions,
+}: {
+  title: ReactNode;
+  description?: ReactNode;
+  context?: ReactNode;
+  actions?: ReactNode;
+}) {
+  return (
+    <header className="admin-header">
+      {context ? <div className="admin-header__context">{context}</div> : null}
+      <div className="admin-header__row">
+        <div className="admin-header__text">
+          <h1 className="admin-header__title">{title}</h1>
+          {description ? (
+            <p className="admin-header__description">{description}</p>
+          ) : null}
+        </div>
+        {actions ? (
+          <div className="admin-header__actions">{actions}</div>
+        ) : null}
+      </div>
+    </header>
   );
 }
 
@@ -116,7 +131,17 @@ export function NotAllowed({ email }: { email: string }) {
 export function BackToApps() {
   return (
     <Link className="admin-back" href="/admin/apps/">
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <svg
+        viewBox="0 0 24 24"
+        width="16"
+        height="16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
         <path d="M19 12H5M12 19l-7-7 7-7" />
       </svg>
       All apps

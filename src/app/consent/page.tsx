@@ -82,7 +82,7 @@ function ConsentForm() {
           <p className="auth-lead">Loading…</p>
         ) : (
           <div className="auth-form">
-            <ul>
+            <ul className="auth-scopes">
               {scopes.map((item) => (
                 <li key={item}>{SCOPE_TEXT[item] ?? item}</li>
               ))}

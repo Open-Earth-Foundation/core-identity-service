@@ -1,10 +1,10 @@
 "use client";
 
-import { Alert, Card } from "@open-earth-foundation/gds-react";
+import { Alert } from "@open-earth-foundation/gds-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { AuthPage } from "@/components/AuthCard";
+import { AuthPage, AuthPanel } from "@/components/AuthCard";
 
 function Verify() {
   const params = useSearchParams();
@@ -48,18 +48,10 @@ function Verify() {
 
   return (
     <AuthPage>
-      <Card
-        className="auth-card"
-        elevated
-        footer={
-          <div className="auth-footer">
-            <Link href="/login/">Sign in</Link>
-          </div>
-        }
-      >
+      <AuthPanel footer={<Link href="/login/">Sign in</Link>}>
         <h1 className="auth-title">Email verification</h1>
         <Alert kind={kind} title={message} />
-      </Card>
+      </AuthPanel>
     </AuthPage>
   );
 }

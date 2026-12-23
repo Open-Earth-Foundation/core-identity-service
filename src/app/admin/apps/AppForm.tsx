@@ -296,19 +296,17 @@ function SignInPreview({
           </span>
           <span>{shown}</span>
         </span>
-        <div className="admin-preview__pane">
-          <div className="admin-preview__card">
-            <p className="admin-preview__title">Sign in to {shown}</p>
-            <span className="admin-preview__field" aria-hidden="true">
-              Email
-            </span>
-            <span className="admin-preview__field" aria-hidden="true">
-              Password
-            </span>
-            <span className="admin-preview__button" aria-hidden="true">
-              Sign in
-            </span>
-          </div>
+        <div className="admin-preview__page">
+          <p className="admin-preview__title">Sign in to {shown}</p>
+          <span className="admin-preview__field" aria-hidden="true">
+            Email
+          </span>
+          <span className="admin-preview__field" aria-hidden="true">
+            Password
+          </span>
+          <span className="admin-preview__button" aria-hidden="true">
+            Sign in
+          </span>
           <span className="admin-preview__footer">
             <OpenEarthMark className="admin-preview__swirl" />
             Secured by OpenEarth Identity

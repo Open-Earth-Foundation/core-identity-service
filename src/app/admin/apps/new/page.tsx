@@ -1,7 +1,10 @@
-import { PageHeader } from "@/components/gds";
 import type { Metadata } from "next";
 import { adminPage } from "@/lib/admin-page";
-import AdminFrame, { BackToApps, NotAllowed } from "../../AdminFrame";
+import AdminFrame, {
+  AdminHeader,
+  BackToApps,
+  NotAllowed,
+} from "../../AdminFrame";
 import AppForm from "../AppForm";
 
 export const metadata: Metadata = {
@@ -13,8 +16,8 @@ export default async function NewAppPage() {
   if (!viewer.isAdmin) return <NotAllowed email={viewer.email} />;
 
   return (
-    <AdminFrame email={viewer.email} section="apps">
-      <PageHeader
+    <AdminFrame email={viewer.email}>
+      <AdminHeader
         title="Register an app"
         context={<BackToApps />}
         description="Give the app a name, a logo and the addresses it may send people back to. You get its client ID, and a secret if it runs on a server."

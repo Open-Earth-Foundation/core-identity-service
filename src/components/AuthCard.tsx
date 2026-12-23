@@ -1,9 +1,10 @@
 "use client";
 
-import { Alert, AppShell, Button, Card, Footer, TopBar } from "@open-earth-foundation/gds-react";
+import { Alert, Button } from "@open-earth-foundation/gds-react";
 import { FormEvent, ReactNode, useEffect, useState } from "react";
 import { useBrand } from "@/components/BrandContext";
-import { OpenEarthLogo, OpenEarthMark } from "@/components/OpenEarthLogo";
+import { IdentityBar, IdentityBrand, SkipLink } from "@/components/IdentityBar";
+import { OpenEarthMark } from "@/components/OpenEarthLogo";
 import { IDENTITY_BRAND, type Brand } from "@/lib/brand-types";
 
 type Props = {
@@ -22,11 +23,11 @@ type Props = {
 };
 
 /**
- * The page around the sign-in pages, in GDS 1.0's frame like the Digital
- * Service: the app that sent the person here (its logo and name) in the bar on
- * the blue ground, the form on the pane, "Secured by OpenEarth Identity" under
- * it, and OpenEarth's logo at the foot. OpenEarth Identity's own pages carry
- * its name in the bar instead.
+ * The page around the sign-in pages, after CityCatalyst's: the blue bar with
+ * the app that sent the person here (its logo and name), and the form in one
+ * narrow column on white, with "Secured by OpenEarth Identity" under it. On
+ * OpenEarth Identity's own pages the bar carries its swirl and name instead, so
+ * the OpenEarth mark is on the page once either way.
  */
 export function AuthPage({
   identityOnly,
@@ -39,25 +40,32 @@ export function AuthPage({
   const clientBrand = useBrand();
   const brand = identityOnly ? IDENTITY_BRAND : clientBrand;
   return (
-    <AppShell.Root className="auth-frame">
-      <AppShell.Top>
-        <TopBar type="digital-service" start={<BrandLockup brand={brand} />} />
-      </AppShell.Top>
-      <AppShell.Main id="main" className="auth-pane">
-        <div className="auth-stage">
-          {children}
-          {brand.clientName ? <SecuredBy /> : null}
-        </div>
-      </AppShell.Main>
-      <Footer
-        className="auth-foot"
-        brand={
-          <a className="auth-foot__brand" href="https://openearth.org" aria-label="OpenEarth Foundation">
-            <OpenEarthLogo label="" className="auth-foot__logo" />
-          </a>
-        }
-      />
-    </AppShell.Root>
+    <div className="oe-page">
+      <SkipLink />
+      <IdentityBar start={<BrandLockup brand={brand} />} />
+      <main id="main" className="auth-main">
+        {children}
+        {brand.clientName ? <SecuredBy /> : null}
+      </main>
+    </div>
+  );
+}
+
+/** A page's content in the column: its heading and text, and links at the foot. */
+export function AuthPanel({
+  footer,
+  className,
+  children,
+}: {
+  footer?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className={["auth-panel", className].filter(Boolean).join(" ")}>
+      {children}
+      {footer ? <div className="auth-footer">{footer}</div> : null}
+    </section>
   );
 }
 
@@ -75,8 +83,15 @@ function SecuredBy() {
   );
 }
 
-/** Loads a CSRF token and wraps an auth form in a card on an AuthPage. */
-export function AuthCard({ title, lead, children, footer, identityOnly, className }: Props) {
+/** Loads a CSRF token and puts an auth form in the column of an AuthPage. */
+export function AuthCard({
+  title,
+  lead,
+  children,
+  footer,
+  identityOnly,
+  className,
+}: Props) {
   const [csrfToken, setCsrfToken] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -103,45 +118,40 @@ export function AuthCard({ title, lead, children, footer, identityOnly, classNam
 
   return (
     <AuthPage identityOnly={identityOnly}>
-      <Card
-        className={["auth-card", className].filter(Boolean).join(" ")}
-        elevated
-        footer={footer ? <div className="auth-footer">{footer}</div> : undefined}
-      >
+      <AuthPanel className={className} footer={footer}>
         <h1 className="auth-title">{title}</h1>
         {lead ? <p className="auth-lead">{lead}</p> : null}
         {error ? (
           <Alert kind="critical" title={error} className="auth-alert" />
         ) : null}
         {children({ csrfToken, setError, busy, setBusy })}
-      </Card>
+      </AuthPanel>
     </AuthPage>
   );
 }
 
-/** The app's logo and name in a white tile, or OpenEarth Identity's on its own pages. */
+/** The app's logo and name, its logo in a white tile; or OpenEarth Identity's on its own pages. */
 function BrandLockup({ brand }: { brand: Brand }) {
-  if (!brand.clientName) {
-    return (
-      <span className="auth-brand">
-        <OpenEarthMark className="auth-brand__swirl" />
-        <span className="auth-brand__name">OpenEarth Identity</span>
-      </span>
-    );
-  }
+  if (!brand.clientName) return <IdentityBrand />;
   return (
-    <span className="auth-brand">
-      <span className="auth-brand__tile" aria-hidden="true">
+    <span className="oe-brand">
+      <span className="oe-brand__tile" aria-hidden="true">
         {brand.logoUri ? (
           // A logo from the client's own site, any size: next/image would need
           // every client's host in next.config.
           // eslint-disable-next-line @next/next/no-img-element
-          <img className="auth-brand__logo" src={brand.logoUri} alt="" width={32} height={32} />
+          <img
+            className="oe-brand__logo"
+            src={brand.logoUri}
+            alt=""
+            width={32}
+            height={32}
+          />
         ) : (
           brand.clientName.charAt(0).toUpperCase()
         )}
       </span>
-      <span className="auth-brand__name">{brand.clientName}</span>
+      <span className="oe-brand__name">{brand.clientName}</span>
     </span>
   );
 }

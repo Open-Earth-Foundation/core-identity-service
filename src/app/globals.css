@@ -1,9 +1,8 @@
 /* App-only layout. Visual system comes from @open-earth-foundation/gds-tokens and @open-earth-foundation/gds-react (GDS 1.0). */
 
-/* The Digital Service's blue behind everything, so an overscroll shows the ground. */
 html {
   height: 100%;
-  background: var(--gds-nav-bg);
+  background: var(--gds-color-surface-default-base);
 }
 
 body {
@@ -15,131 +14,155 @@ body {
   font: var(--gds-type-body-m);
 }
 
-/* Focus rings take the colour of where they sit: white on the ground, blue on the pane. */
+/* Focus rings are blue on the page and white on the bar. */
 :focus-visible {
   outline: 2px solid var(--focus-ring-on-layer, var(--gds-focus-ring-color));
   outline-offset: 2px;
 }
 
-/* ---- The page: GDS 1.0's frame. The app's brand in the bar, the form on the
-   pane with "Secured by OpenEarth Identity" under it, OpenEarth at the foot. */
-.auth-frame {
+/* ---- The frame, after CityCatalyst's: a blue bar across the top, in the
+   Digital Service's blue, and the page on white under it. GDS's primary and
+   secondary buttons, switches and checkboxes take the same blue, like
+   CityCatalyst's. */
+.oe-page {
+  /* #006dff: 4.5:1 with white. The darker one, for links and hover, is 6:1. */
+  --oe-blue: var(--gds-nav-bg);
+  --oe-blue-strong: var(--gds-color-azure-8);
+  --oe-blue-deep: var(--gds-color-azure-9);
+  --gds-button-primary-bg: var(--oe-blue);
+  --gds-button-primary-bg-hover: var(--oe-blue-strong);
+  --gds-button-primary-bg-active: var(--oe-blue-deep);
+  --gds-button-secondary-fg: var(--oe-blue-strong);
+  --gds-button-secondary-border: var(--oe-blue-strong);
+  --gds-button-secondary-bg-hover: var(--gds-color-azure-1);
+  --gds-button-secondary-bg-active: var(--gds-color-azure-2);
+  --gds-switch-default-on-bg: var(--oe-blue);
+  --gds-switch-default-on-bg-hover: var(--oe-blue-strong);
+  --gds-checkbox-default-on-bg: var(--oe-blue);
+  --gds-checkbox-default-on-bg-hover: var(--oe-blue-strong);
+
   flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--gds-color-surface-default-base);
 }
 
-.auth-brand {
+.oe-skip {
+  position: absolute;
+  top: var(--gds-space-inset-sm);
+  left: var(--gds-space-inset-sm);
+  z-index: 10;
+  padding: var(--gds-space-inset-sm) var(--gds-space-inset-md);
+  border-radius: var(--gds-radius-control);
+  background: var(--gds-color-surface-default-base);
+  color: var(--gds-color-content-default-primary);
+  font: var(--gds-type-body-s-strong);
+  transform: translateY(-200%);
+}
+
+.oe-skip:focus-visible {
+  transform: none;
+}
+
+.oe-bar {
+  --focus-ring-on-layer: var(--gds-color-content-on-tool-primary);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gds-space-gap-sm) var(--gds-space-gap-lg);
+  min-height: 5rem;
+  padding: var(--gds-space-inset-md) clamp(1rem, 4vw, 2rem);
+  background: var(--oe-blue);
+  color: var(--gds-color-content-on-tool-primary);
+}
+
+.oe-bar__start {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.oe-bar__end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gds-space-gap-sm) var(--gds-space-gap-md);
+  min-width: 0;
+}
+
+.oe-brand {
   display: inline-flex;
   align-items: center;
-  gap: var(--gds-space-gap-control);
+  gap: var(--gds-space-gap-sm);
   min-width: 0;
   color: var(--gds-color-content-on-tool-primary);
 }
 
-/* The app's logo in a white tile, as the Digital Service draws an app in its bar. */
-.auth-brand__tile {
-  display: grid;
-  place-items: center;
+.oe-brand__mark {
   flex: none;
-  width: var(--gds-size-avatar);
-  height: var(--gds-size-avatar);
-  overflow: hidden;
-  border: 2px solid var(--gds-color-surface-default-base);
-  border-radius: var(--gds-radius-control);
-  background: var(--gds-color-surface-default-base);
-  color: var(--gds-nav-bg);
-  font: var(--gds-type-body-s-strong);
+  width: 2.25rem;
+  height: 2.25rem;
 }
 
-.auth-brand__logo {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-
-.auth-brand__swirl {
-  flex: none;
-  width: var(--gds-size-avatar);
-  height: var(--gds-size-avatar);
-}
-
-.auth-brand__name {
-  font: var(--gds-type-wordmark);
+.oe-brand__name {
+  font: var(--gds-type-title);
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.auth-pane {
-  align-items: center;
+/* The app that sent the person here: its logo in a white tile. */
+.oe-brand__tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  overflow: hidden;
+  border: 2px solid var(--gds-color-surface-default-base);
+  border-radius: var(--gds-radius-control);
+  background: var(--gds-color-surface-default-base);
+  color: var(--oe-blue);
+  font: var(--gds-type-body-m-strong);
 }
 
-.auth-stage {
+.oe-brand__logo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* ---- Sign-in pages: one narrow column on white, as on CityCatalyst. */
+.auth-main {
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: var(--gds-space-gap-lg);
+  gap: var(--gds-space-gap-xl);
+  box-sizing: border-box;
   width: 100%;
-  padding-block: clamp(0rem, 4vh, 3rem);
+  max-width: calc(28rem + 2 * var(--gds-space-inset-md));
+  margin: 0 auto;
+  padding: clamp(2.5rem, 10vh, 6rem) var(--gds-space-inset-md)
+    var(--gds-space-gap-xl);
 }
 
-.auth-card {
-  width: 100%;
-  max-width: 28rem;
-}
-
-.auth-card.auth-card--wide {
-  max-width: 36rem;
+.auth-panel {
+  display: flex;
+  flex-direction: column;
 }
 
 .auth-title {
   margin: 0 0 var(--gds-space-gap-sm);
-  font: var(--gds-type-serif-xs);
+  font: var(--gds-type-title);
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
   color: var(--gds-color-content-default-primary);
-}
-
-/* "Secured by OpenEarth Identity", under the form. */
-.auth-secured {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: var(--gds-space-gap-xs) var(--gds-space-gap-sm);
-  margin: 0;
-  padding: var(--gds-space-inset-sm) var(--gds-space-inset-md);
-  border: var(--gds-border-width-default) solid var(--gds-color-line-border-subtle);
-  border-radius: var(--gds-radius-pill);
-  background: var(--gds-color-surface-default-base);
-  color: var(--gds-color-content-default-secondary);
-  font: var(--gds-type-body-s);
-}
-
-.auth-secured__name {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--gds-space-gap-xs);
-  color: var(--gds-color-content-default-primary);
-  font: var(--gds-type-body-s-strong);
-}
-
-.auth-secured__mark {
-  width: 1.25rem;
-  height: 1.25rem;
-}
-
-.auth-shield {
-  flex: none;
-}
-
-/* OpenEarth's logo at the foot, on the ground. */
-.auth-foot__brand {
-  display: inline-flex;
-  color: var(--gds-color-content-on-tool-primary);
-  border-radius: var(--gds-radius-control);
-}
-
-.auth-foot__logo {
-  width: auto;
-  height: 2rem;
 }
 
 .auth-lead {
@@ -166,47 +189,69 @@ body {
 .auth-section-title {
   margin: 0 0 var(--gds-space-gap-control);
   font: var(--gds-type-subtitle);
+  font-weight: 600;
   color: var(--gds-color-content-default-primary);
 }
 
+/* The page's button: across the column, tall, in the bar's blue. */
 .auth-submit {
   width: 100%;
+  height: var(--gds-button-height-lg);
+}
+
+/* Links in the column are blue, as on CityCatalyst. Buttons drawn as links keep their own colours. */
+.auth-main a:not(.gds-button) {
+  color: var(--oe-blue-strong);
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 0.2em;
+}
+
+.auth-main a:not(.gds-button):hover {
+  text-decoration-color: currentColor;
 }
 
 .auth-footer {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
+  justify-content: center;
   gap: var(--gds-space-gap-control);
+  margin-top: var(--gds-space-gap-lg);
+  padding-top: var(--gds-space-gap-lg);
+  border-top: var(--gds-border-width-default) solid
+    var(--gds-color-line-border-subtle);
   color: var(--gds-color-content-default-secondary);
-  font: var(--gds-type-body-s);
+  font: var(--gds-type-body-m);
 }
 
-.auth-footer a {
-  color: var(--gds-color-content-default-primary);
-  text-decoration: none;
-}
-
-.auth-footer a:hover,
-.auth-link:hover {
-  text-decoration: underline;
+.auth-main .auth-footer a:not(.gds-button) {
+  font-weight: 600;
 }
 
 .auth-link {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--gds-color-content-default-primary);
+  color: var(--oe-blue-strong);
   font: inherit;
   cursor: pointer;
 }
 
+.auth-link:hover {
+  text-decoration: underline;
+}
+
 .auth-link:focus-visible,
-.auth-field-link:focus-visible,
-.auth-footer a:focus-visible {
-  outline: 2px solid var(--gds-color-line-focus);
-  outline-offset: 2px;
+.auth-main a:focus-visible {
   border-radius: 2px;
+}
+
+/* What an app asks for, on the consent page. */
+.auth-scopes {
+  display: grid;
+  gap: var(--gds-space-gap-xs);
+  margin: 0 0 var(--gds-space-gap-sm);
+  padding-left: 1.25rem;
 }
 
 /* "Forgot password?" under the password field, on the right. */
@@ -218,13 +263,7 @@ body {
 
 .auth-field-link {
   align-self: flex-end;
-  color: var(--gds-color-content-default-primary);
   font: var(--gds-type-body-s);
-  text-decoration: none;
-}
-
-.auth-field-link:hover {
-  text-decoration: underline;
 }
 
 .auth-qr {
@@ -234,42 +273,49 @@ body {
   display: block;
 }
 
-/* Admin pages: GDS 1.0's app shell on the ground, with OpenEarth Identity's
-   name in the bar and the side navigation beside the pane. */
-.admin-shell {
-  flex: 1 0 auto;
+/* "Secured by OpenEarth Identity", under the form when an app sent the person here. */
+.auth-secured {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gds-space-gap-xs) var(--gds-space-gap-sm);
+  margin: 0;
+  color: var(--gds-color-content-default-secondary);
+  font: var(--gds-type-body-s);
 }
 
+.auth-secured__name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gds-space-gap-xs);
+  color: var(--gds-color-content-default-primary);
+  font: var(--gds-type-body-s-strong);
+}
+
+.auth-secured__mark {
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--oe-blue);
+}
+
+.auth-shield {
+  flex: none;
+}
+
+/* ---- Admin pages: the same bar, with an Admin tag and the signed-in admin,
+   and the page in one centred column on white, as on CityCatalyst's admin. */
 .admin-brand {
   display: inline-flex;
   align-items: center;
-  gap: var(--gds-space-gap-control);
+  gap: var(--gds-space-gap-md);
   min-width: 0;
   color: var(--gds-color-content-on-tool-primary);
   text-decoration: none;
   border-radius: var(--gds-radius-control);
 }
 
-.admin-brand__swirl {
-  flex: none;
-  width: var(--gds-size-avatar);
-  height: var(--gds-size-avatar);
-}
-
-.admin-brand__name {
-  font: var(--gds-type-wordmark);
-  white-space: nowrap;
-}
-
-/* The admin's email, a link to their account, and "Sign out", on the ground.
-   Under 48rem GDS hides the side nav, and this link is the way to the account. */
-.admin-account {
-  display: flex;
-  align-items: center;
-  gap: var(--gds-space-gap-md);
-  min-width: 0;
-}
-
+/* The admin's email, a link to their account, and "Sign out", on the bar. */
 .admin-user {
   font: var(--gds-type-body-s);
   color: var(--gds-color-content-on-tool-primary);
@@ -284,10 +330,63 @@ body {
   text-decoration-color: currentColor;
 }
 
-/* White, not GDS's off-white inverse text, which is 4.17:1 on the Digital Service ground (figma-parity, 16). */
+/* White, not GDS's off-white inverse text, which is 4.17:1 on the bar's blue. */
 .admin-sign-out {
   color: var(--gds-color-content-on-tool-primary);
   white-space: nowrap;
+}
+
+.admin-main {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gds-space-gap-lg);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(72rem + 2 * clamp(1rem, 4vw, 2rem));
+  margin: 0 auto;
+  padding: clamp(2rem, 6vh, 3.5rem) clamp(1rem, 4vw, 2rem) 4rem;
+}
+
+.admin-header {
+  display: grid;
+  gap: var(--gds-space-gap-sm);
+  margin-bottom: var(--gds-space-gap-md);
+}
+
+.admin-header__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--gds-space-gap-md) var(--gds-space-gap-xl);
+}
+
+.admin-header__text {
+  flex: 1 1 32rem;
+  min-width: 0;
+}
+
+.admin-header__title {
+  margin: 0;
+  font: var(--gds-type-title);
+  font-size: 2.25rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.admin-header__description {
+  max-width: 62ch;
+  margin: var(--gds-space-gap-sm) 0 0;
+  color: var(--gds-color-content-default-secondary);
+  font: var(--gds-type-body-m);
+}
+
+.admin-header__actions {
+  display: flex;
+  gap: var(--gds-space-gap-sm);
 }
 
 /* Above an app's title: back to the list. */
@@ -302,12 +401,13 @@ body {
 }
 
 .admin-back:hover {
-  color: var(--gds-color-content-default-primary);
+  color: var(--oe-blue-strong);
   text-decoration: underline;
 }
 
 .admin-table {
-  border: var(--gds-border-width-default) solid var(--gds-color-line-border-subtle);
+  border: var(--gds-border-width-default) solid
+    var(--gds-color-line-border-subtle);
   border-radius: var(--gds-radius-container);
 }
 
@@ -363,7 +463,8 @@ body {
 .admin-app-mark--letter {
   display: inline-grid;
   place-items: center;
-  border: var(--gds-border-width-default) solid var(--gds-color-line-border-subtle);
+  border: var(--gds-border-width-default) solid
+    var(--gds-color-line-border-subtle);
   background: var(--gds-color-surface-default-emphasized);
   font: var(--gds-type-body-m-strong);
   color: var(--gds-color-content-default-primary);
@@ -417,9 +518,9 @@ body {
   justify-self: start;
 }
 
-.admin-shell .gds-text-field__help,
-.admin-shell .gds-text-field__error,
-.admin-shell .gds-app-shell__empty-text p {
+.admin-main .gds-text-field__help,
+.admin-main .gds-text-field__error,
+.admin-main .gds-app-shell__empty-text p {
   margin: 0;
 }
 
@@ -474,20 +575,22 @@ body {
   font-size: var(--gds-type-body-s-font-size);
 }
 
-/* The sign-in page in small: the blue ground, the app in the bar, the form on
-   the pane and "Secured by OpenEarth Identity" under it. */
+/* The sign-in page in small: the app in the blue bar, the form on white, and
+   "Secured by OpenEarth Identity" under it. */
 .admin-preview {
-  display: grid;
-  gap: var(--gds-space-gap-control);
-  padding: var(--gds-space-inset-md);
+  overflow: hidden;
+  border: var(--gds-border-width-default) solid
+    var(--gds-color-line-border-subtle);
   border-radius: var(--gds-radius-container);
-  background: var(--gds-nav-bg);
+  background: var(--gds-color-surface-default-base);
 }
 
 .admin-preview__bar {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: var(--gds-space-gap-sm);
+  padding: var(--gds-space-inset-sm) var(--gds-space-inset-md);
+  background: var(--oe-blue);
   color: var(--gds-color-content-on-tool-primary);
   font: var(--gds-type-body-s-strong);
 }
@@ -499,35 +602,25 @@ body {
   background: var(--gds-color-surface-default-base);
 }
 
-.admin-preview__pane {
-  display: grid;
-  justify-items: center;
-  gap: var(--gds-space-gap-control);
-  padding: var(--gds-space-inset-md);
-  border-radius: var(--gds-radius-container);
-  background: var(--gds-color-surface-default-subtle);
-}
-
-.admin-preview__card {
+.admin-preview__page {
   display: grid;
   gap: var(--gds-space-gap-sm);
-  width: 100%;
-  padding: var(--gds-space-inset-md);
-  border: var(--gds-border-width-default) solid var(--gds-color-line-border-subtle);
-  border-radius: var(--gds-radius-container);
-  background: var(--gds-color-surface-default-base);
+  padding: var(--gds-space-inset-lg) var(--gds-space-inset-lg)
+    var(--gds-space-inset-md);
 }
 
 .admin-preview__title {
   margin: 0 0 var(--gds-space-gap-xs);
   font: var(--gds-type-subtitle);
+  font-weight: 600;
   color: var(--gds-color-content-default-primary);
 }
 
 .admin-preview__field {
   height: 2rem;
   padding: 0 var(--gds-space-inset-sm);
-  border: var(--gds-border-width-default) solid var(--gds-color-line-border-subtle);
+  border: var(--gds-border-width-default) solid
+    var(--gds-color-line-border-subtle);
   border-radius: var(--gds-radius-control);
   background: var(--gds-color-surface-default-base);
   font: var(--gds-type-body-s);
@@ -538,8 +631,8 @@ body {
 .admin-preview__button {
   height: 2rem;
   border-radius: var(--gds-radius-pill);
-  background: var(--gds-color-content-default-primary);
-  color: var(--gds-color-surface-default-base);
+  background: var(--oe-blue);
+  color: var(--gds-color-content-on-tool-primary);
   font: var(--gds-type-body-s-strong);
   line-height: 2rem;
   text-align: center;
@@ -548,7 +641,9 @@ body {
 .admin-preview__footer {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: var(--gds-space-gap-xs);
+  margin-top: var(--gds-space-gap-xs);
   font: var(--gds-type-body-s);
   color: var(--gds-color-content-default-secondary);
 }
@@ -556,7 +651,7 @@ body {
 .admin-preview__swirl {
   width: 1rem;
   height: 1rem;
-  color: var(--gds-color-content-default-primary);
+  color: var(--oe-blue);
 }
 
 .admin-dl {

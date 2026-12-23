@@ -1,10 +1,21 @@
-import { Alert, AppShellEmpty, Badge, Button, PageHeader, TableBody, TableCell, TableHead, TableHeaderCell, TableRoot, TableRow } from "@/components/gds";
+import {
+  Alert,
+  AppShellEmpty,
+  Badge,
+  Button,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeaderCell,
+  TableRoot,
+  TableRow,
+} from "@/components/gds";
 import type { Metadata } from "next";
 import Link from "next/link";
 import ClientService from "@/backend/oauth/ClientService";
 import { isProtectedClient } from "@/lib/admin";
 import { adminPage } from "@/lib/admin-page";
-import AdminFrame, { NotAllowed } from "../AdminFrame";
+import AdminFrame, { AdminHeader, NotAllowed } from "../AdminFrame";
 import { PlusIcon } from "../icons";
 import AppMark, { appDescription, appName, formatDate } from "./AppMark";
 
@@ -22,8 +33,8 @@ export default async function AppsPage({
   const apps = await ClientService.list();
 
   return (
-    <AdminFrame email={viewer.email} section="apps">
-      <PageHeader
+    <AdminFrame email={viewer.email}>
+      <AdminHeader
         title="Apps"
         description="The apps people sign in to with their OpenEarth account. Each one shows its own name and logo on the sign-in page."
         actions={
@@ -100,7 +111,9 @@ export default async function AppsPage({
                       </div>
                     </TableCell>
                     <TableCell>
-                      <code className="admin-code admin-code--id">{app.clientId}</code>
+                      <code className="admin-code admin-code--id">
+                        {app.clientId}
+                      </code>
                     </TableCell>
                     <TableCell>
                       {app.confidential ? (

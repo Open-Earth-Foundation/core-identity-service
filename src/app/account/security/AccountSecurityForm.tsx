@@ -95,6 +95,7 @@ export default function AccountSecurityForm() {
               <Button
                 type="button"
                 variant="secondary"
+                className="auth-submit"
                 disabled={busy || !csrfToken}
                 onClick={async () => {
                   setError("");
@@ -173,6 +174,7 @@ export default function AccountSecurityForm() {
                   <Button
                     type="button"
                     variant="secondary"
+                    className="auth-submit"
                     onClick={() => downloadRecoveryCodes(recoveryCodes)}
                   >
                     Download as text file

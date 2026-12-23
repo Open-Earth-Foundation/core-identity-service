@@ -31,10 +31,12 @@ matters because `trailingSlash` is on, to match CityCatalyst.
 ### Design system (GDS)
 
 Auth UI uses the [GDS design system](https://open-earth-foundation.github.io/gds-ds/?path=/story/overview--welcome)
-1.0 (`@open-earth-foundation/gds-tokens`, `@open-earth-foundation/gds-react`), in
-the Digital Service's frame: the app that sent the person here on the blue
-ground, the form on the pane, "Secured by OpenEarth Identity" under it and the
-OpenEarth logo at the foot. The 1.0.0 packages are on GitHub Packages, which
+1.0 (`@open-earth-foundation/gds-tokens`, `@open-earth-foundation/gds-react`), laid
+out like CityCatalyst's pages in the Digital Service's blue: a blue bar with the
+app that sent the person here (or OpenEarth Identity's swirl and name on its own
+pages), the form in one narrow column on white with a blue button, and "Secured by
+OpenEarth Identity" under it, so the OpenEarth mark is on the page once. The admin
+has the same bar and its pages in one centred column. The 1.0.0 packages are on GitHub Packages, which
 needs a token even to read, so their published tarballs are vendored under
 `vendor/@open-earth-foundation/` and this public repo builds without one (see
 `vendor/README.md`).

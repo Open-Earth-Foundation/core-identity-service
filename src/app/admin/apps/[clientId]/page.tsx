@@ -1,4 +1,4 @@
-import { Alert, PageHeader } from "@/components/gds";
+import { Alert } from "@/components/gds";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
@@ -6,7 +6,11 @@ import DeveloperService from "@/backend/DeveloperService";
 import ClientService from "@/backend/oauth/ClientService";
 import { isProtectedClient } from "@/lib/admin";
 import { adminPage } from "@/lib/admin-page";
-import AdminFrame, { BackToApps, NotAllowed } from "../../AdminFrame";
+import AdminFrame, {
+  AdminHeader,
+  BackToApps,
+  NotAllowed,
+} from "../../AdminFrame";
 import AppForm from "../AppForm";
 import { appName, formatDate } from "../AppMark";
 import ConnectCard from "./ConnectCard";
@@ -50,8 +54,8 @@ export default async function AppPage({
   ).replace(/\/+$/, "");
 
   return (
-    <AdminFrame email={viewer.email} section="apps">
-      <PageHeader
+    <AdminFrame email={viewer.email}>
+      <AdminHeader
         title={name}
         context={<BackToApps />}
         description={`Registered ${formatDate(client.created)}. People who sign in to it see “Sign in to ${name}”.`}
