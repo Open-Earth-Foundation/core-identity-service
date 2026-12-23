@@ -1,7 +1,8 @@
 import createHttpError from "http-errors";
 import ClientService, { type ClientDto } from "@/backend/oauth/ClientService";
 import { hasActiveGrant } from "@/backend/oauth/grants";
-import { isAdminUser, isProtectedClient } from "@/lib/admin";
+import SessionService, { SESSION_COOKIE } from "@/backend/SessionService";
+import { assertSameOrigin, isAdminUser, isProtectedClient } from "@/lib/admin";
 import { getOAuthAudience, getOAuthIssuer } from "@/lib/oauth-config";
 import { verifyAccessToken } from "@/lib/oauth-signing";
 import { User } from "@/models/User";
@@ -27,41 +28,31 @@ export function isDeveloperPortal(clientId: string): boolean {
 }
 
 /**
- * Requires an access token this server issued to one of the developer portals,
- * for a person with a verified email. The developer API takes no cookies, so a
- * page on another site can't use someone's session here.
+ * The person calling the developer API, who needs a verified email. Two kinds
+ * of caller:
  *
- * As with introspection, the token stops working as soon as the person's grant
- * for the portal is gone (they revoked it, or the portal was deleted), not
- * only when it expires.
+ * - OpenEarth Identity's own developer pages (/developers/apps/), with the
+ *   person's session cookie. As on the admin API, a change sent from another
+ *   site's page is refused, and the session cookie is SameSite=Lax, so other
+ *   sites can't use someone's session here.
+ * - A developer portal such as Digital Service, with an access token this
+ *   server issued to it (a client in `IDENTITY_DEVELOPER_PORTALS`). As with
+ *   introspection, the token stops working as soon as the person's grant for
+ *   the portal is gone (they revoked it, or the portal was deleted), not only
+ *   when it expires.
  *
- * @throws a 401 without a valid token, a 403 for a token from another app or a
- * person without a verified email.
+ * A request with an Authorization header is a portal's, and its token must be
+ * good: a bad token never falls back to the cookie.
+ *
+ * @throws a 401 when signed out or the token is bad, a 403 for a token from an
+ * app that isn't a portal, a cross-site change, or a person without a verified
+ * email.
  */
 export async function requireDeveloper(req: Request): Promise<DeveloperCaller> {
-  const bearer = req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i);
-  if (!bearer) {
-    throw createHttpError.Unauthorized("Bearer access token required");
-  }
-  const token = verifyAccessToken(bearer[1], {
-    issuer: getOAuthIssuer(req),
-    audience: getOAuthAudience(req),
-  });
-  const clientId = typeof token.client_id === "string" ? token.client_id : "";
-  if (!isDeveloperPortal(clientId)) {
-    throw createHttpError.Forbidden(
-      "Apps can only be registered from Digital Service.",
-    );
-  }
-
-  const user = await User.findByPk(token.sub!);
-  if (
-    !user ||
-    user.anonymizedAt ||
-    !(await hasActiveGrant(clientId, user.userId))
-  ) {
-    throw createHttpError.Unauthorized("Invalid or expired access token");
-  }
+  const authorization = req.headers.get("authorization");
+  const user = authorization
+    ? await portalUser(req, authorization)
+    : await sessionUser(req);
   if (!user.email || !user.emailVerifiedAt) {
     throw createHttpError.Forbidden(
       "Verify your email address before you register an app.",
@@ -73,6 +64,58 @@ export async function requireDeveloper(req: Request): Promise<DeveloperCaller> {
     name: user.name ?? null,
     isAdmin: isAdminUser(user),
   };
+}
+
+/** The signed-in person, on OpenEarth Identity's own pages. */
+async function sessionUser(req: Request): Promise<User> {
+  assertSameOrigin(req);
+  const session = await SessionService.resolve(
+    requestCookie(req, SESSION_COOKIE),
+  );
+  const user = session ? await User.findByPk(session.userId) : null;
+  if (!user) {
+    throw createHttpError.Unauthorized(
+      "Sign in, or send an access token from a developer portal.",
+    );
+  }
+  return user;
+}
+
+/** One cookie from the request's Cookie header. */
+function requestCookie(req: Request, name: string): string | undefined {
+  for (const part of (req.headers.get("cookie") ?? "").split(";")) {
+    const [key, ...value] = part.trim().split("=");
+    if (key === name) return decodeURIComponent(value.join("="));
+  }
+  return undefined;
+}
+
+/** The person a developer portal's access token was issued for. */
+async function portalUser(req: Request, authorization: string): Promise<User> {
+  const bearer = authorization.match(/^Bearer\s+(.+)$/i);
+  if (!bearer) {
+    throw createHttpError.Unauthorized("Bearer access token required");
+  }
+  const token = verifyAccessToken(bearer[1], {
+    issuer: getOAuthIssuer(req),
+    audience: getOAuthAudience(req),
+  });
+  const clientId = typeof token.client_id === "string" ? token.client_id : "";
+  if (!isDeveloperPortal(clientId)) {
+    throw createHttpError.Forbidden(
+      "This access token can't manage apps: the app it was issued to isn't a developer portal. Register apps at /developers/apps/ instead.",
+    );
+  }
+
+  const user = await User.findByPk(token.sub!);
+  if (
+    !user ||
+    user.anonymizedAt ||
+    !(await hasActiveGrant(clientId, user.userId))
+  ) {
+    throw createHttpError.Unauthorized("Invalid or expired access token");
+  }
+  return user;
 }
 
 /** @throws a 403 unless the caller is a platform admin. */

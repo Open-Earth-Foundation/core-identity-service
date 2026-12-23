@@ -108,10 +108,11 @@ Login is rate-limited to **5 attempts per email per 15 minutes** via
 | `/api/admin/clients/{clientId}/secret/` | Give a client a new secret, returned once (admin only) |
 | `/api/admin/developers/{sub}/` | Approve a developer, or take the approval back (admin only, `PUT`, `DELETE`) |
 | `/admin/apps/` | Admin pages for the same: register an app, its name, logo and redirect URIs, a new secret, who registered it and whether it is in testing |
-| `/api/developer/me/` | The caller, and whether they are an approved developer (Bearer token from a developer portal) |
+| `/api/developer/me/` | The caller, and whether they are an approved developer (session on these pages, or a Bearer token from a developer portal) |
 | `/api/developer/clients/`, `/api/developer/clients/{clientId}/` | A developer's own apps: list, register (in testing, with a secret shown once), change, delete |
 | `/api/developer/clients/{clientId}/secret/` | A new secret for one of the developer's apps, returned once |
 | `/api/developer/clients/{clientId}/publish/`, `/unpublish/` | Let everyone sign in, or back to testing (approved developer or admin; admin or owner) |
+| `/api/developer/clients/{clientId}/publish-request/` | A developer who isn't approved yet asks an admin to let everyone sign in (`POST`); withdrawn by them or declined by an admin (`DELETE`) |
 | `/api/developer/approvals/{sub}/` | Approve a developer or take it back, from a portal (admin only, `PUT`, `DELETE`) |
 | `/api/account/grants/`, `/api/account/grants/{clientId}/` | List and revoke the user's grants |
 
@@ -122,12 +123,16 @@ whose `Origin` is another site's gets a 403. A secret is made by the server
 An app listed in `IDENTITY_PROTECTED_CLIENTS` can't be deleted or given a new
 secret (409), so nobody breaks the platform's own sign-in by mistake.
 
-Developers register their own apps from a portal (Digital Service): the
-`/api/developer/` routes take a Bearer access token that this server issued to
-one of the clients in `IDENTITY_DEVELOPER_PORTALS`, for a person with a verified
-email, and no cookies. A new app is in testing, so only its developer can sign
-in (anyone else is sent back with `access_denied`), until an approved developer
-or an admin publishes it. Such an app is never trusted: people are asked first.
+Developers register their own apps, either on this server's own developer
+pages (`/developers/apps/`) or from a developer portal such as Digital Service.
+The `/api/developer/` routes take the person's session on these pages (a change
+sent from another site's page gets a 403, as on the admin API), or a Bearer
+access token that this server issued to one of the clients in
+`IDENTITY_DEVELOPER_PORTALS`; a request with a bad token never falls back to the
+cookie. The person needs a verified email. A new app is in testing, so only its
+developer can sign in (anyone else is sent back with `access_denied`), until an
+approved developer or an admin publishes it. A developer who isn't approved yet
+asks for that from the app's page, and the admin pages show the request. Such an app is never trusted: people are asked first.
 A developer may register up to 10 apps. Putting an app back in testing takes it
 away from everyone else, as if each of them had removed it: their refresh tokens
 are revoked and their grants deleted, so introspection reports their access

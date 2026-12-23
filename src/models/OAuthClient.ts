@@ -21,6 +21,8 @@ export interface OAuthClientAttributes {
   ownerUserId?: string | null;
   /** In testing, only the owner can sign in to it. */
   testing: boolean;
+  /** When its developer asked an admin to let everyone sign in; null otherwise. */
+  publishRequestedAt?: Date | null;
   created?: Date;
   lastUpdated?: Date;
 }
@@ -32,6 +34,7 @@ export type OAuthClientCreationAttributes = Optional<
   | "logoUri"
   | "ownerUserId"
   | "testing"
+  | "publishRequestedAt"
   | "created"
   | "lastUpdated"
 >;
@@ -47,6 +50,7 @@ export class OAuthClient
   declare logoUri: string | null;
   declare ownerUserId: string | null;
   declare testing: boolean;
+  declare publishRequestedAt: Date | null;
   declare created: Date;
   declare lastUpdated: Date;
 
@@ -89,6 +93,11 @@ export class OAuthClient
           type: DataTypes.BOOLEAN,
           allowNull: false,
           defaultValue: false,
+        },
+        publishRequestedAt: {
+          type: DataTypes.DATE,
+          allowNull: true,
+          field: "publish_requested_at",
         },
       },
       {

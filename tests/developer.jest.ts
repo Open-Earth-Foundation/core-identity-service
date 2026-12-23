@@ -34,6 +34,11 @@ import { POST as secretRoute } from "@/app/api/developer/clients/[clientId]/secr
 import { POST as publishRoute } from "@/app/api/developer/clients/[clientId]/publish/route";
 import { POST as unpublishRoute } from "@/app/api/developer/clients/[clientId]/unpublish/route";
 import {
+  DELETE as withdrawRequestRoute,
+  POST as requestRoute,
+} from "@/app/api/developer/clients/[clientId]/publish-request/route";
+import SessionService from "@/backend/SessionService";
+import {
   DELETE as revokeApprovalRoute,
   PUT as approveRoute,
 } from "@/app/api/developer/approvals/[sub]/route";
@@ -88,6 +93,48 @@ async function call(
       method: options.method ?? "GET",
       headers: {
         authorization: `Bearer ${accessToken(options.as, options.portal)}`,
+        ...(options.body === undefined
+          ? {}
+          : { "content-type": "application/json" }),
+      },
+      body:
+        options.body === undefined ? undefined : JSON.stringify(options.body),
+    }),
+    { params: Promise.resolve(options.params ?? {}) },
+  );
+  return {
+    status: res.status,
+    json: res.status === 204 ? {} : ((await res.json()) as never),
+  };
+}
+
+/**
+ * Calls a developer route from OpenEarth Identity's own pages: the session
+ * cookie, and the Origin a browser sends (`origin: null` sends none).
+ */
+async function callWithSession(
+  route: (
+    req: Request,
+    ctx: { params: Promise<Record<string, string>> },
+  ) => Promise<Response>,
+  options: {
+    cookie: string;
+    method?: string;
+    params?: Record<string, string>;
+    body?: unknown;
+    origin?: string | null;
+  },
+): Promise<{
+  status: number;
+  json: { data?: unknown; error?: { message: string } };
+}> {
+  const origin = options.origin === undefined ? ISSUER : options.origin;
+  const res = await route(
+    new Request(`${ISSUER}/api/developer/`, {
+      method: options.method ?? "GET",
+      headers: {
+        cookie: `op_session=${options.cookie}`,
+        ...(origin ? { origin } : {}),
         ...(options.body === undefined
           ? {}
           : { "content-type": "application/json" }),
@@ -178,7 +225,7 @@ describeDb("apps developers register themselves", () => {
       portal: "some-app",
     });
     expect(wrongPortal.status).toBe(403);
-    expect(wrongPortal.json.error?.message).toContain("Digital Service");
+    expect(wrongPortal.json.error?.message).toContain("developer portal");
 
     const unverified = await call(meRoute, { as: ids.unverified });
     expect(unverified.status).toBe(403);
@@ -198,6 +245,214 @@ describeDb("apps developers register themselves", () => {
       approvedAt: null,
       isAdmin: false,
     });
+  });
+
+  it("takes the person's own session on OpenEarth Identity's pages, but no other site's", async () => {
+    const { cookieValue } = await SessionService.create(ids.dev, "pwd");
+    const me = await callWithSession(meRoute, { cookie: cookieValue });
+    expect(me.status).toBe(200);
+    expect(me.json.data).toMatchObject({ sub: ids.dev, approved: false });
+
+    // A script sends no Origin and still needs the cookie.
+    const script = await callWithSession(meRoute, {
+      cookie: cookieValue,
+      origin: null,
+    });
+    expect(script.status).toBe(200);
+
+    const crossSite = await callWithSession(createRoute, {
+      cookie: cookieValue,
+      method: "POST",
+      origin: "https://evil.example",
+      body: { name: { en: "Nope" }, redirectUris: [REDIRECT_URI] },
+    });
+    expect(crossSite.status).toBe(403);
+
+    const unknown = await callWithSession(meRoute, { cookie: "not-a-session" });
+    expect(unknown.status).toBe(401);
+
+    await SessionService.revokeByCookie(cookieValue);
+    const revoked = await callWithSession(meRoute, { cookie: cookieValue });
+    expect(revoked.status).toBe(401);
+
+    const { cookieValue: unverified } = await SessionService.create(
+      ids.unverified,
+      "pwd",
+    );
+    const notVerified = await callWithSession(meRoute, { cookie: unverified });
+    expect(notVerified.status).toBe(403);
+    await SessionService.revokeByCookie(unverified);
+  });
+
+  it("never falls back to the session when a portal's token is bad", async () => {
+    const { cookieValue } = await SessionService.create(ids.dev, "pwd");
+    try {
+      const res = await meRoute(
+        new Request(`${ISSUER}/api/developer/me/`, {
+          headers: {
+            authorization: "Bearer not-a-token",
+            cookie: `op_session=${cookieValue}`,
+          },
+        }),
+        { params: Promise.resolve({}) },
+      );
+      expect(res.status).toBe(401);
+    } finally {
+      await SessionService.revokeByCookie(cookieValue);
+    }
+  });
+
+  it("registers, changes and deletes an app from the developer pages", async () => {
+    const { cookieValue } = await SessionService.create(ids.dev, "pwd");
+    try {
+      const made = await callWithSession(createRoute, {
+        cookie: cookieValue,
+        method: "POST",
+        body: {
+          name: { en: `Pages app ${suffix}` },
+          redirectUris: [REDIRECT_URI],
+        },
+      });
+      expect(made.status).toBe(201);
+      const app = made.json.data as ClientDto & { secret: string };
+      expect(app).toMatchObject({
+        testing: true,
+        firstParty: false,
+        ownerUserId: ids.dev,
+        publishRequestedAt: null,
+      });
+      expect(app.secret).toBeTruthy();
+
+      // The same app, seen from a portal.
+      const fromPortal = await call(getRoute, {
+        as: ids.dev,
+        params: { clientId: app.clientId },
+      });
+      expect(fromPortal.status).toBe(200);
+
+      const changed = await callWithSession(patchRoute, {
+        cookie: cookieValue,
+        method: "PATCH",
+        params: { clientId: app.clientId },
+        body: { name: { en: `Pages app ${suffix} 2` } },
+      });
+      expect(changed.status).toBe(200);
+
+      const theirs = await SessionService.create(ids.other, "pwd");
+      const notTheirs = await callWithSession(deleteRoute, {
+        cookie: theirs.cookieValue,
+        method: "DELETE",
+        params: { clientId: app.clientId },
+      });
+      expect(notTheirs.status).toBe(404);
+      await SessionService.revokeByCookie(theirs.cookieValue);
+
+      const gone = await callWithSession(deleteRoute, {
+        cookie: cookieValue,
+        method: "DELETE",
+        params: { clientId: app.clientId },
+      });
+      expect(gone.status).toBe(204);
+    } finally {
+      await SessionService.revokeByCookie(cookieValue);
+    }
+  });
+
+  it("lets a developer who isn't approved ask an admin to let everyone in", async () => {
+    const made = await register(ids.dev, `Asking app ${suffix}`);
+    const app = made.json.data as ClientDto;
+    const params = { clientId: app.clientId };
+
+    const notTheirs = await call(requestRoute, {
+      as: ids.other,
+      method: "POST",
+      params,
+    });
+    expect(notTheirs.status).toBe(404);
+
+    const asked = await call(requestRoute, {
+      as: ids.dev,
+      method: "POST",
+      params,
+    });
+    expect(asked.status).toBe(200);
+    const first = (asked.json.data as ClientDto).publishRequestedAt;
+    expect(first).toBeTruthy();
+
+    // Asking again keeps the first date.
+    const again = await call(requestRoute, {
+      as: ids.dev,
+      method: "POST",
+      params,
+    });
+    expect((again.json.data as ClientDto).publishRequestedAt).toBe(first);
+
+    const withdrawn = await call(withdrawRequestRoute, {
+      as: ids.dev,
+      method: "DELETE",
+      params,
+    });
+    expect((withdrawn.json.data as ClientDto).publishRequestedAt).toBeNull();
+
+    // An admin declines it: still in testing, no request.
+    await call(requestRoute, { as: ids.dev, method: "POST", params });
+    const declined = await call(withdrawRequestRoute, {
+      as: ids.admin,
+      method: "DELETE",
+      params,
+    });
+    expect(declined.status).toBe(200);
+    expect(declined.json.data).toMatchObject({
+      testing: true,
+      publishRequestedAt: null,
+    });
+
+    // Or opens it, which answers the request.
+    await call(requestRoute, { as: ids.dev, method: "POST", params });
+    const opened = await call(publishRoute, {
+      as: ids.admin,
+      method: "POST",
+      params,
+    });
+    expect(opened.json.data).toMatchObject({
+      testing: false,
+      publishRequestedAt: null,
+    });
+
+    // Nothing to ask for once everyone can sign in.
+    const open = await call(requestRoute, {
+      as: ids.dev,
+      method: "POST",
+      params,
+    });
+    expect(open.status).toBe(409);
+    await ClientService.delete(app.clientId);
+  });
+
+  it("tells an approved developer to open the app themselves", async () => {
+    const made = await register(ids.other, `Approved app ${suffix}`);
+    const app = made.json.data as ClientDto;
+    await call(approveRoute, {
+      as: ids.admin,
+      method: "PUT",
+      params: { sub: ids.other },
+    });
+    try {
+      const res = await call(requestRoute, {
+        as: ids.other,
+        method: "POST",
+        params: { clientId: app.clientId },
+      });
+      expect(res.status).toBe(409);
+      expect(res.json.error?.message).toContain("/publish/");
+    } finally {
+      await call(revokeApprovalRoute, {
+        as: ids.admin,
+        method: "DELETE",
+        params: { sub: ids.other },
+      });
+      await ClientService.delete(app.clientId);
+    }
   });
 
   it("stops taking a portal token once the person's grant for the portal is gone", async () => {

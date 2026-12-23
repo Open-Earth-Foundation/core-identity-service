@@ -31,6 +31,11 @@ export interface ClientDto {
   ownerEmail: string | null;
   /** In testing, only the owner can sign in to it. */
   testing: boolean;
+  /**
+   * When its developer asked an admin to let everyone sign in (ISO 8601), or
+   * null when nobody is asking.
+   */
+  publishRequestedAt: string | null;
 }
 
 export interface CreateClientParams {
@@ -96,6 +101,9 @@ function toDto(client: ClientWithRelations): ClientDto {
     ownerUserId: client.ownerUserId ?? null,
     ownerEmail: client.owner?.email ?? null,
     testing: Boolean(client.testing),
+    publishRequestedAt: client.publishRequestedAt
+      ? new Date(client.publishRequestedAt).toISOString()
+      : null,
   };
 }
 
@@ -264,6 +272,8 @@ export default class ClientService {
    * them had revoked it: their refresh tokens are revoked and their grants
    * deleted. Introspection then reports their access tokens inactive, and
    * they are asked for consent again if the app opens later.
+   *
+   * Either way a request to let everyone sign in is answered, so it is cleared.
    * @returns the client, or null when the id is unknown.
    */
   public static async setTesting(
@@ -273,7 +283,10 @@ export default class ClientService {
     const client = await OAuthClient.findByPk(clientId);
     if (!client) return null;
     await OAuthClient.sequelize!.transaction(async (transaction) => {
-      await client.update({ testing }, { transaction });
+      await client.update(
+        { testing, publishRequestedAt: null },
+        { transaction },
+      );
       if (!testing) return;
       const everyoneElse = {
         clientId,
@@ -287,6 +300,23 @@ export default class ClientService {
       );
       await OAuthClientAuthz.destroy({ where: everyoneElse, transaction });
     });
+    return ClientService.get(clientId);
+  }
+
+  /**
+   * Its developer asks an admin to let everyone sign in, or (null) the request
+   * is withdrawn or declined. Asking again keeps the first date.
+   * @returns the client, or null when the id is unknown.
+   */
+  public static async setPublishRequest(
+    clientId: string,
+    asking: boolean,
+  ): Promise<ClientDto | null> {
+    const client = await OAuthClient.findByPk(clientId);
+    if (!client) return null;
+    if (asking !== Boolean(client.publishRequestedAt)) {
+      await client.update({ publishRequestedAt: asking ? new Date() : null });
+    }
     return ClientService.get(clientId);
   }
 
