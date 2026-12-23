@@ -104,6 +104,8 @@ Login is rate-limited to **5 attempts per email per 15 minutes** via
 | `/oauth/userinfo/` | Profile claims (Bearer token) |
 | `/oauth/end-session/` | RP-initiated logout (clears `op_session`) |
 | `/consent/` | Consent page for clients that are not first party |
+| `/developers/` | Developer docs: how to connect an app, the endpoints, tokens and claims, errors (public) |
+| `/developers/apps/` | A signed-in person's own apps: register one, connect it, a new secret, ask to let everyone sign in, delete |
 | `/api/admin/clients/`, `/api/admin/clients/{clientId}/` | Client administration (admin only): list, register, change, delete |
 | `/api/admin/clients/{clientId}/secret/` | Give a client a new secret, returned once (admin only) |
 | `/api/admin/developers/{sub}/` | Approve a developer, or take the approval back (admin only, `PUT`, `DELETE`) |
@@ -132,8 +134,9 @@ access token that this server issued to one of the clients in
 cookie. The person needs a verified email. A new app is in testing, so only its
 developer can sign in (anyone else is sent back with `access_denied`), until an
 approved developer or an admin publishes it. A developer who isn't approved yet
-asks for that from the app's page, and the admin pages show the request. Such an app is never trusted: people are asked first.
-A developer may register up to 10 apps. Putting an app back in testing takes it
+asks for that from the app's page, and the admin pages show the request. Such
+an app is never trusted: people are asked first. A developer may register up to
+10 apps. Putting an app back in testing takes it
 away from everyone else, as if each of them had removed it: their refresh tokens
 are revoked and their grants deleted, so introspection reports their access
 tokens inactive and they are asked for consent again if it opens later. A code
@@ -147,6 +150,13 @@ Every request needs PKCE (`S256`). A client with a secret authenticates with
 HTTP Basic; one without is a public client. First-party clients skip consent.
 `prompt=none` answers `login_required` or `consent_required` instead of showing
 a page. Redirect URIs live in `OAuthClientRedirectUri` and must match exactly.
+
+The token, revocation and introspection endpoints answer errors as RFC 6749
+section 5.2 says (`{ "error": "invalid_grant", "error_description": "…" }`,
+`invalid_client` with a 401), and userinfo as RFC 6750 says, with a
+`WWW-Authenticate: Bearer` challenge (`invalid_token`, or a 403
+`insufficient_scope`). The developer docs at `/developers/` describe the whole
+flow for app developers; discovery names them as `service_documentation`.
 
 | Variable | Required | Notes |
 |----------|----------|-------|
