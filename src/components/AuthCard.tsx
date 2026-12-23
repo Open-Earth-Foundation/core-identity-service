@@ -5,7 +5,7 @@ import { FormEvent, ReactNode, useEffect, useState } from "react";
 import { useBrand } from "@/components/BrandContext";
 import { IdentityBar, IdentityBrand, SkipLink } from "@/components/IdentityBar";
 import { OpenEarthMark } from "@/components/OpenEarthLogo";
-import { IDENTITY_BRAND, type Brand } from "@/lib/brand-types";
+import type { Brand } from "@/lib/brand-types";
 
 type Props = {
   title: string;
@@ -17,28 +17,19 @@ type Props = {
     setBusy: (busy: boolean) => void;
   }) => ReactNode;
   footer?: ReactNode;
-  /** OpenEarth Identity's own pages (account security) never take a client's brand. */
-  identityOnly?: boolean;
   className?: string;
 };
 
 /**
  * The page around the sign-in pages, after CityCatalyst's: the blue bar with
- * the app that sent the person here (its logo and name), and the form in one
- * narrow column on white, with "Secured by OpenEarth Identity" under it. On
- * OpenEarth Identity's own pages the bar carries its swirl and name instead, so
- * the OpenEarth mark is on the page once either way.
+ * the app the person will return to (its logo and name), and the form in one
+ * narrow column on white, with "Secured by OpenEarth Identity" under it. With
+ * no app to return to (no BrandProvider above, as on OpenEarth Identity's own
+ * pages) the bar carries its swirl and name instead, so the OpenEarth mark is
+ * on the page once either way.
  */
-export function AuthPage({
-  identityOnly,
-  children,
-}: {
-  /** OpenEarth Identity's own pages never take a client's brand. */
-  identityOnly?: boolean;
-  children: ReactNode;
-}) {
-  const clientBrand = useBrand();
-  const brand = identityOnly ? IDENTITY_BRAND : clientBrand;
+export function AuthPage({ children }: { children: ReactNode }) {
+  const brand = useBrand();
   return (
     <div className="oe-page">
       <SkipLink />
@@ -84,14 +75,7 @@ function SecuredBy() {
 }
 
 /** Loads a CSRF token and puts an auth form in the column of an AuthPage. */
-export function AuthCard({
-  title,
-  lead,
-  children,
-  footer,
-  identityOnly,
-  className,
-}: Props) {
+export function AuthCard({ title, lead, children, footer, className }: Props) {
   const [csrfToken, setCsrfToken] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -117,7 +101,7 @@ export function AuthCard({
   }, []);
 
   return (
-    <AuthPage identityOnly={identityOnly}>
+    <AuthPage>
       <AuthPanel className={className} footer={footer}>
         <h1 className="auth-title">{title}</h1>
         {lead ? <p className="auth-lead">{lead}</p> : null}

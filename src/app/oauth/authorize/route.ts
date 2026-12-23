@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import AuthorizationService from "@/backend/oauth/AuthorizationService";
 import SessionService from "@/backend/SessionService";
 import { apiHandler } from "@/lib/api";
-import { CLIENT_COOKIE, CLIENT_COOKIE_MAX_AGE } from "@/lib/brand";
 import { getOAuthIssuer } from "@/lib/oauth-config";
 
 /**
@@ -29,19 +28,7 @@ export const GET = apiHandler(async (req) => {
     `${url.pathname}${url.search}`,
     url.searchParams.toString(),
   );
-  const response = redirectTo(req, decision.redirectUrl);
-  if (/^\/(login|consent)\//.test(decision.redirectUrl)) {
-    // The sign-in and consent pages show the name and logo of the client that
-    // asked. Set on both, so the consent page never shows an earlier client's.
-    response.cookies.set(CLIENT_COOKIE, validated.client.clientId, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-      maxAge: CLIENT_COOKIE_MAX_AGE,
-    });
-  }
-  return response;
+  return redirectTo(req, decision.redirectUrl);
 });
 
 /** 302 to an absolute URL, or to a root-relative path on this origin. */

@@ -15,3 +15,14 @@ export function safeReturnTo(
   }
   return fallback;
 }
+
+/**
+ * `path` with `?returnTo=` kept, so the person still ends up back in the app
+ * that sent them, and the page still shows that app.
+ */
+export function withReturnTo(
+  path: string,
+  returnTo: string | null | undefined,
+): string {
+  return returnTo ? `${path}?returnTo=${encodeURIComponent(returnTo)}` : path;
+}

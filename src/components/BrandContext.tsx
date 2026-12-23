@@ -5,7 +5,11 @@ import { IDENTITY_BRAND, type Brand } from "@/lib/brand-types";
 
 const BrandContext = createContext<Brand>(IDENTITY_BRAND);
 
-/** Gives the sign-in pages the brand the root layout read from the request. */
+/**
+ * Gives a sign-in page the brand of the app it will return the person to, read
+ * by the page from its own query (see brandForReturnTo). Without it, the page
+ * is OpenEarth Identity's own.
+ */
 export function BrandProvider({
   brand,
   children,

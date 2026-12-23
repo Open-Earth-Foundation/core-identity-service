@@ -6,7 +6,7 @@ import { AuthPage, AuthPanel } from "@/components/AuthCard";
 
 export function HomeUnauthenticated() {
   return (
-    <AuthPage identityOnly>
+    <AuthPage>
       <AuthPanel footer={<Link href="/signup/">Create an account</Link>}>
         <h1 className="auth-title">Sign in to continue</h1>
         <p className="auth-lead">

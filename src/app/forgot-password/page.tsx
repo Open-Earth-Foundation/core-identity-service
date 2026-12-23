@@ -1,54 +1,17 @@
-"use client";
+import { BrandProvider } from "@/components/BrandContext";
+import { brandForReturnTo, queryValue } from "@/lib/brand";
+import ForgotPasswordForm from "./ForgotPasswordForm";
 
-import { TextField } from "@open-earth-foundation/gds-react";
-import Link from "next/link";
-import { useWithReturnTo } from "@/lib/use-return-to";
-import { useRouter } from "next/navigation";
-import { AuthCard, AuthSubmit, formValues, postJson } from "@/components/AuthCard";
+type Props = {
+  searchParams: Promise<{ returnTo?: string | string[] }>;
+};
 
-export default function ForgotPasswordPage() {
-  const withReturnTo = useWithReturnTo();
-  const router = useRouter();
-
+/** Forgot password, in the look of the app the person will return to. */
+export default async function ForgotPasswordPage({ searchParams }: Props) {
+  const returnTo = queryValue((await searchParams).returnTo);
   return (
-    <AuthCard
-      title="Forgot password"
-      lead="If an account exists for that email, we will send a reset link."
-      footer={<Link href={withReturnTo("/login/")}>Back to sign in</Link>}
-    >
-      {({ csrfToken, setError, busy, setBusy }) => (
-        <form
-          className="auth-form"
-          onSubmit={async (event) => {
-            event.preventDefault();
-            setError("");
-            setBusy(true);
-            const values = formValues(event);
-            const result = await postJson("/api/auth/password/forgot/", {
-              email: values.email,
-              csrfToken,
-            });
-            if (!result.ok) {
-              const err = result.data.error as { message?: string } | undefined;
-              setError(err?.message || "Request failed.");
-              setBusy(false);
-              return;
-            }
-            router.push("/check-email/");
-          }}
-        >
-          <TextField
-            label="Email"
-            name="email"
-            type="email"
-            required
-            autoComplete="email"
-          />
-          <AuthSubmit busy={busy} disabled={!csrfToken}>
-            {busy ? "Sending…" : "Send reset link"}
-          </AuthSubmit>
-        </form>
-      )}
-    </AuthCard>
+    <BrandProvider brand={await brandForReturnTo(returnTo)}>
+      <ForgotPasswordForm />
+    </BrandProvider>
   );
 }

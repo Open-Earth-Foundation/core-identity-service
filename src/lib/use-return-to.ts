@@ -1,6 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
+import { withReturnTo } from "@/lib/safe-return-to";
 
 /**
  * Keeps ?returnTo= on links between sign-in, create an account and forgot
@@ -8,6 +9,5 @@ import { useSearchParams } from "next/navigation";
  */
 export function useWithReturnTo(): (path: string) => string {
   const returnTo = useSearchParams().get("returnTo");
-  return (path) =>
-    returnTo ? `${path}?returnTo=${encodeURIComponent(returnTo)}` : path;
+  return (path) => withReturnTo(path, returnTo);
 }
