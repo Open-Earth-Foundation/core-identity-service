@@ -1,7 +1,7 @@
 import createHttpError from "http-errors";
 import { NextResponse } from "next/server";
 import IdentityClaimsService from "@/backend/oauth/IdentityClaimsService";
-import { apiHandler } from "@/lib/api";
+import { bearerHandler } from "@/lib/api";
 import { getOAuthAudience, getOAuthIssuer } from "@/lib/oauth-config";
 import { verifyAccessToken } from "@/lib/oauth-signing";
 
@@ -10,19 +10,29 @@ import { verifyAccessToken } from "@/lib/oauth-signing";
  * Connect Core section 5.3). The Bearer access token must carry the `openid`
  * scope. A browser cookie is not accepted.
  */
-const handler = apiHandler(async (req) => {
+const handler = bearerHandler(async (req) => {
   const bearer = req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i);
   if (!bearer) {
     throw createHttpError.Unauthorized("Bearer access token required");
   }
 
-  const token = verifyAccessToken(bearer[1], {
-    issuer: getOAuthIssuer(req),
-    audience: getOAuthAudience(req),
-  });
+  let token;
+  try {
+    token = verifyAccessToken(bearer[1], {
+      issuer: getOAuthIssuer(req),
+      audience: getOAuthAudience(req),
+    });
+  } catch (error) {
+    if (createHttpError.isHttpError(error) && error.statusCode === 401) {
+      throw createHttpError(401, error.message, { code: "invalid_token" });
+    }
+    throw error;
+  }
   const scopes = String(token.scope ?? "").split(" ");
   if (!scopes.includes("openid")) {
-    throw createHttpError.Unauthorized("The token has no openid scope");
+    throw createHttpError(403, "The token has no openid scope", {
+      code: "insufficient_scope",
+    });
   }
 
   const claims = await IdentityClaimsService.forUser(token.sub!);

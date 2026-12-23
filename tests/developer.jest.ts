@@ -790,9 +790,11 @@ describeDb("apps developers register themselves", () => {
 
     const refused = await redeem(forOther);
     expect(refused.status).toBe(400);
-    expect(
-      ((await refused.json()) as { error: { message: string } }).error.message,
-    ).toContain("testing");
+    expect(await refused.json()).toEqual({
+      error: "invalid_grant",
+      error_description:
+        "This app is in testing: only its developer can sign in.",
+    });
     expect((await redeem(forDev)).status).toBe(200);
   });
 });

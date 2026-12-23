@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import createHttpError from "http-errors";
+import { invalidGrant } from "@/backend/oauth/errors";
 import { Op, Transaction } from "sequelize";
 import { sha256Hex } from "@/lib/crypto";
 import { logger } from "@/lib/logger";
@@ -93,16 +93,16 @@ export default class RefreshTokenService {
     // The same message for every reason a token cannot be used, so the answer
     // tells a thief nothing. Another client's token counts as unknown.
     if (!row || row.clientId !== params.clientId || row.revokedAt) {
-      throw createHttpError.BadRequest("Invalid refresh token.");
+      throw invalidGrant("Invalid refresh token.");
     }
     if (row.expires.getTime() <= Date.now()) {
-      throw createHttpError.BadRequest("Refresh token has expired.");
+      throw invalidGrant("Refresh token has expired.");
     }
 
     // The user may have revoked the app since the token was issued.
     if (!(await isGrantActive(row.clientId, row.userId))) {
       await RefreshTokenService.revokeFamily(row.familyId);
-      throw createHttpError.Unauthorized("Authorization revoked");
+      throw invalidGrant("The person has removed this app.");
     }
 
     // Consume this token and issue the next one together, so a failure cannot
@@ -141,7 +141,7 @@ export default class RefreshTokenService {
         );
         await RefreshTokenService.revokeFamily(row.familyId);
       }
-      throw createHttpError.BadRequest("Invalid refresh token.");
+      throw invalidGrant("Invalid refresh token.");
     }
 
     return {

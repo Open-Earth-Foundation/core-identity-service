@@ -3,7 +3,7 @@ import { z } from "zod";
 import { authenticateClient } from "@/backend/oauth/ClientAuthentication";
 import { readForm } from "@/backend/oauth/form";
 import RefreshTokenService from "@/backend/oauth/RefreshTokenService";
-import { apiHandler } from "@/lib/api";
+import { oauthHandler } from "@/lib/api";
 
 const revocationRequest = z.object({
   token: z.string().min(1, "token is required"),
@@ -16,7 +16,7 @@ const revocationRequest = z.object({
  * nothing. Access tokens cannot be revoked one by one. They expire after 15
  * minutes and cannot be renewed once the refresh token is gone.
  */
-export const POST = apiHandler(async (req) => {
+export const POST = oauthHandler(async (req) => {
   const body = revocationRequest.parse(await readForm(req));
   const client = await authenticateClient(req, body.client_id);
 

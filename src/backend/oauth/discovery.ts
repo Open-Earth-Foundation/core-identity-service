@@ -1,6 +1,3 @@
-const DOCUMENTATION_URL =
-  "https://github.com/Open-Earth-Foundation/core-identity-service";
-
 /**
  * OpenID Connect Discovery 1.0 document, also valid as RFC 8414 authorization
  * server metadata. Served at /.well-known/openid-configuration and at
@@ -43,7 +40,8 @@ export function buildDiscoveryDocument(issuer: string) {
       "name",
       "org_ids",
     ],
-    service_documentation: DOCUMENTATION_URL,
+    // The developer docs on this same server.
+    service_documentation: `${issuer}/developers/`,
     ui_locales_supported: ["en"],
   };
 }

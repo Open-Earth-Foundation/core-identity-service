@@ -13,7 +13,11 @@ import {
 import RefreshTokenService from "@/backend/oauth/RefreshTokenService";
 import { hasActiveGrant, recordGrant } from "@/backend/oauth/grants";
 import { sha256Hex } from "@/lib/crypto";
-import { verifyAccessToken } from "@/lib/oauth-signing";
+import {
+  OAuthTokenType,
+  signOAuthToken,
+  verifyAccessToken,
+} from "@/lib/oauth-signing";
 import { db } from "@/models";
 import { AuthorizationCode } from "@/models/AuthorizationCode";
 import { OAuthClient } from "@/models/OAuthClient";
@@ -21,6 +25,7 @@ import { RefreshToken } from "@/models/RefreshToken";
 import { User } from "@/models/User";
 import { POST as tokenRoute } from "@/app/oauth/token/route";
 import { POST as revokeRoute } from "@/app/oauth/revoke/route";
+import { GET as userinfoRoute } from "@/app/oauth/userinfo/route";
 
 const hasDbCredentials = Boolean(
   process.env.DATABASE_NAME && process.env.DATABASE_USER,
@@ -114,6 +119,7 @@ describe("discovery document (no DB)", () => {
     expect(doc.end_session_endpoint).toBe(`${ISSUER}/oauth/end-session/`);
     expect(doc.jwks_uri).toBe(`${ISSUER}/.well-known/jwks.json/`);
     expect(doc.code_challenge_methods_supported).toEqual(["S256"]);
+    expect(doc.service_documentation).toBe(`${ISSUER}/developers/`);
   });
 });
 
@@ -248,6 +254,103 @@ describeDb("OAuth protocol characterization (CC-1280)", () => {
       ctx,
     );
     expect(res.status).toBe(400);
+    // As RFC 6749 section 5.2 says, so client libraries can read it.
+    expect(await res.json()).toEqual({
+      error: "invalid_grant",
+      error_description: "PKCE verification failed.",
+    });
+    expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("answers the token endpoint's other errors with their OAuth codes", async () => {
+    const unknownGrant = await tokenRoute(
+      formRequest("/oauth/token/", { grant_type: "password" }),
+      ctx,
+    );
+    expect(unknownGrant.status).toBe(400);
+    expect((await unknownGrant.json()).error).toBe("unsupported_grant_type");
+
+    const missing = await tokenRoute(
+      formRequest("/oauth/token/", {
+        grant_type: "authorization_code",
+        client_id: publicClient.clientId,
+      }),
+      ctx,
+    );
+    expect(missing.status).toBe(400);
+    expect((await missing.json()).error).toBe("invalid_request");
+
+    const app = await ClientService.create({
+      redirectUris: [REDIRECT_URI],
+      name: { en: `Secret app ${suffix}` },
+      secret: "a-secret-of-at-least-sixteen",
+    });
+    try {
+      const wrongSecret = await tokenRoute(
+        new Request(`${ISSUER}/oauth/token/`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/x-www-form-urlencoded",
+            authorization: `Basic ${Buffer.from(`${app.clientId}:not-it`).toString("base64")}`,
+          },
+          body: new URLSearchParams({
+            grant_type: "refresh_token",
+            refresh_token: "whatever",
+          }).toString(),
+        }),
+        ctx,
+      );
+      expect(wrongSecret.status).toBe(401);
+      expect((await wrongSecret.json()).error).toBe("invalid_client");
+      expect(wrongSecret.headers.get("www-authenticate")).toContain("Basic");
+    } finally {
+      await ClientService.delete(app.clientId);
+    }
+  });
+
+  it("answers userinfo errors with a Bearer challenge (RFC 6750)", async () => {
+    const call = (authorization?: string) =>
+      userinfoRoute(
+        new Request(`${ISSUER}/oauth/userinfo/`, {
+          headers: authorization ? { authorization } : {},
+        }),
+        ctx,
+      );
+
+    const none = await call();
+    expect(none.status).toBe(401);
+    expect(none.headers.get("www-authenticate")).toBe(
+      'Bearer realm="OpenEarth Identity"',
+    );
+
+    const bad = await call("Bearer not-a-token");
+    expect(bad.status).toBe(401);
+    expect((await bad.json()).error).toBe("invalid_token");
+    expect(bad.headers.get("www-authenticate")).toContain(
+      'error="invalid_token"',
+    );
+
+    const noOpenid = signOAuthToken(
+      OAuthTokenType.Access,
+      { client_id: publicClient.clientId, scope: "read" },
+      { expiresIn: 60, issuer: ISSUER, audience: ISSUER, subject: userId },
+    );
+    const scoped = await call(`Bearer ${noOpenid}`);
+    expect(scoped.status).toBe(403);
+    expect((await scoped.json()).error).toBe("insufficient_scope");
+
+    const good = signOAuthToken(
+      OAuthTokenType.Access,
+      { client_id: publicClient.clientId, scope: "openid" },
+      { expiresIn: 60, issuer: ISSUER, audience: ISSUER, subject: userId },
+    );
+    const ok = await call(`Bearer ${good}`);
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({
+      sub: userId,
+      email: `oauth-${suffix}@example.com`,
+      name: "OAuth Tester",
+    });
   });
 
   it("rotates refresh tokens and revokes the family when one is reused", async () => {
@@ -276,6 +379,7 @@ describeDb("OAuth protocol characterization (CC-1280)", () => {
       ctx,
     );
     expect(replay.status).toBe(400);
+    expect((await replay.json()).error).toBe("invalid_grant");
 
     const afterRevoke = await tokenRoute(
       formRequest("/oauth/token/", {
