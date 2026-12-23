@@ -4,6 +4,8 @@ import { Alert, Button, TextField } from "@open-earth-foundation/gds-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AuthCard, AuthSubmit, formValues, postJson } from "@/components/AuthCard";
+import Link from "next/link";
+import AppsWithAccess from "./AppsWithAccess";
 
 /** Offers a plain-text download so codes can be stored offline. */
 function downloadRecoveryCodes(codes: string[]) {
@@ -18,7 +20,7 @@ function downloadRecoveryCodes(codes: string[]) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = "citycatalyst-recovery-codes.txt";
+  link.download = "openearth-identity-recovery-codes.txt";
   link.click();
   URL.revokeObjectURL(url);
 }
@@ -31,8 +33,14 @@ export default function AccountSecurityForm() {
 
   return (
     <AuthCard
-      title="Account security"
-      lead="Change your password or manage two-factor authentication."
+      title="Your account"
+      lead="Your password, two-factor authentication and the apps you sign in to."
+      footer={
+        <>
+          <Link href="/developers/apps/">Your apps, for developers</Link>
+          <Link href="/developers/">Developer docs</Link>
+        </>
+      }
     >
       {({ csrfToken, setError, busy, setBusy }) => (
         <>
@@ -220,7 +228,13 @@ export default function AccountSecurityForm() {
                   Disable 2FA
                 </Button>
               </form>
+            </div>
+          </section>
 
+          <AppsWithAccess />
+
+          <section className="auth-section">
+            <div className="auth-form">
               <form
                 onSubmit={async (event) => {
                   event.preventDefault();

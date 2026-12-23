@@ -24,6 +24,7 @@ export const GET = apiHandler(async () => {
         clientId: grant.clientId,
         name: client.name,
         description: client.description,
+        logoUri: client.logoUri,
         firstParty: client.firstParty,
         lastUsed: grant.lastUsed,
         created: grant.created,

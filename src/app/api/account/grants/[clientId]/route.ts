@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import ClientService from "@/backend/oauth/ClientService";
 import RefreshTokenService from "@/backend/oauth/RefreshTokenService";
 import SessionService from "@/backend/SessionService";
+import { assertSameOrigin } from "@/lib/admin";
 import { apiHandler } from "@/lib/api";
 import { OAuthClientAuthz } from "@/models/OAuthClientAuthz";
 
@@ -30,7 +31,9 @@ export const GET = apiHandler(async (_req, ctx) => {
 });
 
 /** Removes the app: revokes its refresh tokens and deletes the grant. */
-export const DELETE = apiHandler(async (_req, ctx) => {
+export const DELETE = apiHandler(async (req, ctx) => {
+  // A change: only from this server's own pages, as on the admin API.
+  assertSameOrigin(req);
   const { userId } = await SessionService.requireUser();
   const { clientId } = await ctx.params;
 

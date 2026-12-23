@@ -38,6 +38,7 @@ import {
   POST as requestRoute,
 } from "@/app/api/developer/clients/[clientId]/publish-request/route";
 import SessionService from "@/backend/SessionService";
+import { DELETE as removeGrantRoute } from "@/app/api/account/grants/[clientId]/route";
 import {
   DELETE as revokeApprovalRoute,
   PUT as approveRoute,
@@ -282,6 +283,18 @@ describeDb("apps developers register themselves", () => {
     const notVerified = await callWithSession(meRoute, { cookie: unverified });
     expect(notVerified.status).toBe(403);
     await SessionService.revokeByCookie(unverified);
+  });
+
+  it("won't remove an app from someone's account from another site", async () => {
+    const res = await removeGrantRoute(
+      new Request(`${ISSUER}/api/account/grants/${PORTAL}/`, {
+        method: "DELETE",
+        headers: { origin: "https://evil.example" },
+      }),
+      { params: Promise.resolve({ clientId: PORTAL }) },
+    );
+    expect(res.status).toBe(403);
+    expect(await hasActiveGrant(PORTAL, ids.dev)).toBe(true);
   });
 
   it("never falls back to the session when a portal's token is bad", async () => {
