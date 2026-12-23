@@ -1,5 +1,5 @@
 import { Card } from "@/components/gds";
-import CopyField from "../CopyField";
+import CopyField from "./CopyField";
 
 /** What the app's developers need: its client ID and where to find the rest. */
 export default function ConnectCard({
@@ -26,7 +26,9 @@ export default function ConnectCard({
         <dl className="admin-dl">
           <dt>Secret</dt>
           <dd>
-            {confidential ? "Yes, sent separately" : "None: the app uses PKCE"}
+            {confidential
+              ? "Yes: shown once, kept on the app's server"
+              : "None: the app uses PKCE"}
           </dd>
           <dt>Returns to</dt>
           <dd>
@@ -37,6 +39,12 @@ export default function ConnectCard({
             ))}
           </dd>
         </dl>
+        <a
+          className="auth-link admin-small-link"
+          href="/developers/#quick-start"
+        >
+          How to connect it: the quick start
+        </a>
         <a
           className="auth-link admin-small-link"
           href={`${issuer}/.well-known/openid-configuration`}

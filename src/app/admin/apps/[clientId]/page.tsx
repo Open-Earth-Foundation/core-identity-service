@@ -1,23 +1,23 @@
 import { Alert } from "@/components/gds";
 import type { Metadata } from "next";
-import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import DeveloperService from "@/backend/DeveloperService";
 import ClientService from "@/backend/oauth/ClientService";
 import { isProtectedClient } from "@/lib/admin";
+import { pageIssuer } from "@/lib/page-issuer";
 import { adminPage } from "@/lib/admin-page";
 import AdminFrame, {
   AdminHeader,
   BackToApps,
   NotAllowed,
 } from "../../AdminFrame";
-import AppForm from "../AppForm";
-import { appName, formatDate } from "../AppMark";
-import ConnectCard from "./ConnectCard";
-import DeletePanel from "./DeletePanel";
+import AppForm from "@/components/apps/AppForm";
+import { appName, formatDate } from "@/components/apps/AppMark";
+import ConnectCard from "@/components/apps/ConnectCard";
+import DeletePanel from "@/components/apps/DeletePanel";
+import SecretPanel from "@/components/apps/SecretPanel";
 import DeveloperPanel from "./DeveloperPanel";
 import ProtectedPanel from "./ProtectedPanel";
-import SecretPanel from "./SecretPanel";
 import TestModePanel from "./TestModePanel";
 
 type Params = { params: Promise<{ clientId: string }> };
@@ -45,13 +45,7 @@ export default async function AppPage({
   const approval = client.ownerUserId
     ? await DeveloperService.approval(client.ownerUserId)
     : null;
-  // As /.well-known/openid-configuration works it out, without a Request here.
-  const host = (await headers()).get("host");
-  const issuer = (
-    process.env.OAUTH_ISSUER ||
-    process.env.PUBLIC_ORIGIN ||
-    `http://${host ?? "localhost:3000"}`
-  ).replace(/\/+$/, "");
+  const issuer = await pageIssuer();
 
   return (
     <AdminFrame email={viewer.email}>
@@ -90,6 +84,7 @@ export default async function AppPage({
                 clientId={client.clientId}
                 testing={client.testing}
                 ownerEmail={client.ownerEmail}
+                publishRequestedAt={client.publishRequestedAt}
               />
             ) : null}
             {isProtected ? (

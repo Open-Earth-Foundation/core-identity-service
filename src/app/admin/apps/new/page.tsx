@@ -5,7 +5,7 @@ import AdminFrame, {
   BackToApps,
   NotAllowed,
 } from "../../AdminFrame";
-import AppForm from "../AppForm";
+import AppForm from "@/components/apps/AppForm";
 
 export const metadata: Metadata = {
   title: "Register an app · OpenEarth Identity admin",

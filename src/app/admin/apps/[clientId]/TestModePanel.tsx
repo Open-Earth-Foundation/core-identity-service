@@ -3,20 +3,25 @@
 import { Alert, Badge, Button, Card, Dialog } from "@open-earth-foundation/gds-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { adminRequest } from "../../admin-api";
+import { apiRequest } from "@/components/apps/api";
+import { formatDate } from "@/components/apps/AppMark";
+import { clientsApi } from "@/components/apps/scope";
 
 /**
  * Test mode: in testing only the app's developer can sign in. An admin opens
- * it to everyone, or puts it back.
+ * it to everyone, or puts it back. A developer who isn't approved asks for it
+ * from their app's page; the admin then opens it or declines.
  */
 export default function TestModePanel({
   clientId,
   testing,
   ownerEmail,
+  publishRequestedAt,
 }: {
   clientId: string;
   testing: boolean;
   ownerEmail: string | null;
+  publishRequestedAt: string | null;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -24,11 +29,29 @@ export default function TestModePanel({
   const [problem, setProblem] = useState<string | null>(null);
   const developer = ownerEmail ?? "its developer";
 
+  const asked = testing && publishRequestedAt;
+
+  async function decline() {
+    setBusy(true);
+    setProblem(null);
+    try {
+      await apiRequest(
+        "DELETE",
+        clientsApi("developer", clientId, "publish-request"),
+      );
+      router.refresh();
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : "Something went wrong.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function setTesting(value: boolean) {
     setBusy(true);
     setProblem(null);
     try {
-      await adminRequest("PATCH", `/api/admin/clients/${clientId}/`, {
+      await apiRequest("PATCH", clientsApi("admin", clientId), {
         testing: value,
       });
       setOpen(false);
@@ -45,16 +68,20 @@ export default function TestModePanel({
     <Card title="Who can sign in">
       <div className="admin-stack">
         <p className="admin-developer">
-          {testing ? (
+          {asked ? (
+            <Badge kind="info">Waiting for an admin</Badge>
+          ) : testing ? (
             <Badge kind="warning">Testing</Badge>
           ) : (
             <Badge kind="good">Everyone</Badge>
           )}
         </p>
         <p className="admin-muted">
-          {testing
-            ? `Only ${developer} can sign in to it. Anyone else is sent back to the app.`
-            : "Everyone can sign in. People are asked first, unless the app is trusted."}
+          {asked
+            ? `${ownerEmail ?? "Its developer"} asked on ${formatDate(publishRequestedAt)} for everyone to be let in. Until then only they can sign in.`
+            : testing
+              ? `Only ${developer} can sign in to it. Anyone else is sent back to the app.`
+              : "Everyone can sign in. People are asked first, unless the app is trusted."}
         </p>
         {problem ? (
           <Alert kind="critical" title="Nothing changed" role="alert">
@@ -62,9 +89,16 @@ export default function TestModePanel({
           </Alert>
         ) : null}
         {testing ? (
-          <Button disabled={busy} onClick={() => setTesting(false)}>
-            Let everyone sign in
-          </Button>
+          <div className="admin-form-actions">
+            <Button disabled={busy} onClick={() => setTesting(false)}>
+              Let everyone sign in
+            </Button>
+            {asked ? (
+              <Button variant="secondary" disabled={busy} onClick={decline}>
+                Decline the request
+              </Button>
+            ) : null}
+          </div>
         ) : (
           <Dialog.Root open={open} onOpenChange={setOpen}>
             <Dialog.Trigger

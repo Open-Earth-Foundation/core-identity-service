@@ -1,82 +1,25 @@
 "use client";
 
-import { AppShell, Button, Tag } from "@open-earth-foundation/gds-react";
+import { AppShell } from "@open-earth-foundation/gds-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { type ReactNode, useState } from "react";
-import { IdentityBar, IdentityBrand, SkipLink } from "@/components/IdentityBar";
+import type { ReactNode } from "react";
+import AccountFrame from "@/components/AccountFrame";
 
-/**
- * The admin pages' frame, after CityCatalyst's admin: the blue bar with
- * OpenEarth Identity's name, an Admin tag and the signed-in admin, and the page
- * on white under it, in one centred column.
- */
+/** The admin pages' frame: OpenEarth Identity's frame, with the Admin tag. */
 export default function AdminFrame({
   email,
+  isAdmin = true,
   children,
 }: {
   email: string;
+  /** False only on the page that tells someone they aren't an admin. */
+  isAdmin?: boolean;
   children: ReactNode;
 }) {
-  const router = useRouter();
-  const [signingOut, setSigningOut] = useState(false);
-
-  async function signOut() {
-    setSigningOut(true);
-    try {
-      const res = await fetch("/api/auth/csrf/", { credentials: "include" });
-      const { csrfToken } = (await res.json()) as { csrfToken?: string };
-      await fetch("/api/auth/logout/", {
-        method: "POST",
-        credentials: "include",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ csrfToken }),
-      });
-    } finally {
-      router.push("/login/?returnTo=%2Fadmin%2Fapps%2F");
-      router.refresh();
-    }
-  }
-
   return (
-    <div className="oe-page">
-      <SkipLink />
-      <IdentityBar
-        start={
-          <Link className="admin-brand" href="/admin/apps/">
-            <IdentityBrand />
-            <Tag on="inverse">Admin</Tag>
-          </Link>
-        }
-        end={
-          <>
-            <Link className="admin-user" href="/account/security/">
-              {email ? (
-                <>
-                  <span className="admin-visually-hidden">Your account: </span>
-                  {email}
-                </>
-              ) : (
-                "Your account"
-              )}
-            </Link>
-            <Button
-              variant="secondary"
-              on="inverse"
-              size="sm"
-              className="admin-sign-out"
-              onClick={signOut}
-              disabled={signingOut}
-            >
-              Sign out
-            </Button>
-          </>
-        }
-      />
-      <main id="main" className="admin-main">
-        {children}
-      </main>
-    </div>
+    <AccountFrame viewer={{ email, isAdmin }} section="admin">
+      {children}
+    </AccountFrame>
   );
 }
 
@@ -116,7 +59,7 @@ export function AdminHeader({
 /** For someone signed in without admin rights. */
 export function NotAllowed({ email }: { email: string }) {
   return (
-    <AdminFrame email={email}>
+    <AdminFrame email={email} isAdmin={false}>
       <AppShell.Empty title="This page is for OpenEarth Identity admins">
         <p>
           You&apos;re signed in as {email || "an account without an email"}. Ask
@@ -127,10 +70,16 @@ export function NotAllowed({ email }: { email: string }) {
   );
 }
 
-/** Above an app's title: back to the list of apps. */
-export function BackToApps() {
+/** Above an app's title: back to the list of apps (the admin's, or your own). */
+export function BackToApps({
+  href = "/admin/apps/",
+  label = "All apps",
+}: {
+  href?: string;
+  label?: string;
+}) {
   return (
-    <Link className="admin-back" href="/admin/apps/">
+    <Link className="admin-back" href={href}>
       <svg
         viewBox="0 0 24 24"
         width="16"
@@ -144,7 +93,7 @@ export function BackToApps() {
       >
         <path d="M19 12H5M12 19l-7-7 7-7" />
       </svg>
-      All apps
+      {label}
     </Link>
   );
 }

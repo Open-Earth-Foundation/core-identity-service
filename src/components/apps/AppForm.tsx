@@ -13,26 +13,36 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
 import type { ClientDto } from "@/backend/oauth/ClientService";
-import { AdminApiError, adminRequest } from "../admin-api";
 import { OpenEarthMark } from "@/components/OpenEarthLogo";
+import { ApiError, apiRequest } from "./api";
 import AppMark, { appDescription, appName } from "./AppMark";
+import { type AppScope, appPage, appsHome, clientsApi } from "./scope";
 import SecretOnce from "./SecretOnce";
 
 type Kind = "confidential" | "public";
 type Field = "name" | "logoUri" | "redirectUris" | "description";
 type Errors = Partial<Record<Field, string>>;
 
-/** Registers an app, or changes one. Shows the sign-in page as it will look. */
+/**
+ * Registers an app, or changes one. Shows the sign-in page as it will look.
+ *
+ * An admin also chooses whether the app has a secret and whether it is
+ * trusted. A developer's app always gets a secret and is never trusted: people
+ * are asked first.
+ */
 export default function AppForm({
+  scope = "admin",
   mode,
   client,
   aside,
 }: {
+  scope?: AppScope;
   mode: "new" | "edit";
   client?: ClientDto;
   /** More cards under the preview, for an app that exists. */
   aside?: ReactNode;
 }) {
+  const isAdmin = scope === "admin";
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const trustedHelpId = useId();
@@ -61,7 +71,9 @@ export default function AppForm({
         clientId={created.clientId}
         secret={created.secret}
         doneLabel="I've stored it, open the app"
-        onDone={() => router.push(`/admin/apps/${created.clientId}/?created=1`)}
+        onDone={() =>
+          router.push(`${appPage(scope, created.clientId)}?created=1`)
+        }
       />
     );
   }
@@ -99,9 +111,9 @@ export default function AppForm({
     setBusy(true);
     try {
       if (mode === "new") {
-        const app = await adminRequest<ClientDto & { secret?: string }>(
+        const app = await apiRequest<ClientDto & { secret?: string }>(
           "POST",
-          "/api/admin/clients/",
+          clientsApi(scope),
           {
             name: { en: name.trim() },
             description: description.trim()
@@ -109,28 +121,29 @@ export default function AppForm({
               : undefined,
             logoUri: logoUri.trim() || undefined,
             redirectUris: uris,
-            firstParty: trusted,
-            generateSecret: kind === "confidential",
+            ...(isAdmin
+              ? { firstParty: trusted, generateSecret: kind === "confidential" }
+              : {}),
           },
         );
         if (app.secret) {
           setCreated({ clientId: app.clientId, secret: app.secret });
         } else {
-          router.push(`/admin/apps/${app.clientId}/?created=1`);
+          router.push(`${appPage(scope, app.clientId)}?created=1`);
         }
       } else if (client) {
-        await adminRequest("PATCH", `/api/admin/clients/${client.clientId}/`, {
+        await apiRequest("PATCH", clientsApi(scope, client.clientId), {
           name: { en: name.trim() },
           description: { en: description.trim() },
           logoUri: logoUri.trim() || null,
           redirectUris: uris,
-          firstParty: trusted,
+          ...(isAdmin ? { firstParty: trusted } : {}),
         });
         setSaved(true);
         router.refresh();
       }
     } catch (err) {
-      if (err instanceof AdminApiError && err.issues.length > 0) {
+      if (err instanceof ApiError && err.issues.length > 0) {
         const byField: Errors = {};
         for (const issue of err.issues) {
           const field = String(issue.path[0]) as Field;
@@ -218,7 +231,7 @@ export default function AppForm({
               description="Where people go back to after signing in, one per line. A sign-in code is only ever sent to these exact addresses."
               error={errors.redirectUris}
             />
-            {mode === "new" ? (
+            {isAdmin && mode === "new" ? (
               <RadioGroup
                 label="Kind of app"
                 value={kind}
@@ -232,19 +245,28 @@ export default function AppForm({
                 </Radio>
               </RadioGroup>
             ) : null}
-            <div className="admin-field">
-              <Switch
-                checked={trusted}
-                onCheckedChange={setTrusted}
-                aria-describedby={trustedHelpId}
-              >
-                Trusted app
-              </Switch>
-              <p id={trustedHelpId} className="gds-text-field__help">
-                Only for apps OpenEarth runs itself. People aren&apos;t asked to
-                share their name and email with it: they go straight in.
+            {isAdmin ? (
+              <div className="admin-field">
+                <Switch
+                  checked={trusted}
+                  onCheckedChange={setTrusted}
+                  aria-describedby={trustedHelpId}
+                >
+                  Trusted app
+                </Switch>
+                <p id={trustedHelpId} className="gds-text-field__help">
+                  Only for apps OpenEarth runs itself. People aren&apos;t asked
+                  to share their name and email with it: they go straight in.
+                </p>
+              </div>
+            ) : mode === "new" ? (
+              <p className="admin-muted">
+                The app gets a client ID and a secret, which it keeps on its
+                server. It starts in testing: only you can sign in until it
+                opens to everyone, and people are asked before it gets their
+                name and email.
               </p>
-            </div>
+            ) : null}
           </div>
         </Card>
 
@@ -252,9 +274,13 @@ export default function AppForm({
           <Button
             variant="secondary"
             nativeButton={false}
-            render={<Link href="/admin/apps/" />}
+            render={<Link href={appsHome(scope)} />}
           >
-            {mode === "new" ? "Cancel" : "Back to apps"}
+            {mode === "new"
+              ? "Cancel"
+              : isAdmin
+                ? "Back to apps"
+                : "Back to your apps"}
           </Button>
           <Button type="submit" disabled={busy}>
             {busy

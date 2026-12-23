@@ -683,3 +683,431 @@ body {
     var(--gds-color-line-border-subtle)
   );
 }
+
+/* Buttons side by side inside a card start on the left. */
+.admin-stack > .admin-form-actions {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+
+/* The apps waiting for an admin, in the notice above the list. */
+.admin-waiting {
+  display: grid;
+  gap: var(--gds-space-gap-xs);
+  margin: var(--gds-space-gap-xs) 0 0;
+  padding-left: 1.25rem;
+}
+
+/* ---- The bar's links on the pages for builders and admins: Docs, Your apps,
+   Admin. White on the blue; the page you are on is underlined. */
+.oe-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gds-space-gap-xs);
+}
+
+.oe-nav__link {
+  padding: var(--gds-space-inset-xs) var(--gds-space-inset-sm);
+  border-radius: var(--gds-radius-control);
+  color: var(--gds-color-content-on-tool-primary);
+  font: var(--gds-type-body-m-strong);
+  text-decoration: none;
+  text-underline-offset: 0.4em;
+  text-decoration-thickness: 2px;
+}
+
+.oe-nav__link:hover {
+  background: rgb(255 255 255 / 0.12);
+}
+
+.oe-nav__link[aria-current="page"] {
+  text-decoration-line: underline;
+}
+
+/* ---- Apps with access, on the account page. */
+.account-apps {
+  display: grid;
+  gap: var(--gds-space-gap-sm);
+  margin: var(--gds-space-gap-md) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.account-apps__item {
+  display: flex;
+  align-items: center;
+  gap: var(--gds-space-gap-md);
+  padding: var(--gds-space-inset-sm) var(--gds-space-inset-md);
+  border: var(--gds-border-width-default) solid
+    var(--gds-color-line-border-subtle);
+  border-radius: var(--gds-radius-container, 0.75rem);
+}
+
+.account-apps__text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.account-apps__name {
+  font: var(--gds-type-body-m-strong);
+  overflow-wrap: anywhere;
+}
+
+.account-apps__meta {
+  font: var(--gds-type-body-s);
+  color: var(--gds-color-content-default-secondary);
+}
+
+.auth-section-lead {
+  margin: 0;
+  font: var(--gds-type-body-s);
+  color: var(--gds-color-content-default-secondary);
+}
+
+/* ---- Developer docs, after CityCatalyst's light pages: what is on the page
+   on the left, the text in a readable column, code on a light panel. */
+.docs-main {
+  flex: 1 0 auto;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(76rem + 2 * clamp(1rem, 4vw, 2rem));
+  margin: 0 auto;
+  padding: clamp(2rem, 6vh, 3.5rem) clamp(1rem, 4vw, 2rem) 5rem;
+}
+
+.docs {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  gap: clamp(2rem, 5vw, 4rem);
+  align-items: start;
+}
+
+.docs-toc {
+  position: sticky;
+  top: 1.5rem;
+}
+
+.docs-toc__title {
+  margin: 0 0 var(--gds-space-gap-sm);
+  font: var(--gds-type-label);
+  color: var(--gds-color-content-default-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.docs-toc__list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-left: 2px solid var(--gds-color-line-border-subtle);
+}
+
+.docs-toc__link {
+  display: block;
+  margin-left: -2px;
+  padding: 0.3rem 0 0.3rem var(--gds-space-inset-md);
+  border-left: 2px solid transparent;
+  color: var(--gds-color-content-default-secondary);
+  font: var(--gds-type-body-s);
+  text-decoration: none;
+}
+
+.docs-toc__link:hover {
+  border-left-color: var(--oe-blue);
+  color: var(--oe-blue-strong);
+}
+
+.docs-article {
+  display: grid;
+  gap: clamp(2.5rem, 6vh, 3.5rem);
+  max-width: 48rem;
+  min-width: 0;
+}
+
+.docs-hero {
+  display: grid;
+  gap: var(--gds-space-gap-md);
+  margin-bottom: clamp(2rem, 5vh, 3rem);
+  padding-bottom: clamp(2rem, 5vh, 3rem);
+  border-bottom: var(--gds-border-width-default) solid
+    var(--gds-color-line-border-subtle);
+}
+
+.docs-eyebrow {
+  margin: 0;
+  font: var(--gds-type-label);
+  color: var(--oe-blue-strong);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.docs-title {
+  margin: 0;
+  font: var(--gds-type-title);
+  font-size: clamp(2rem, 4vw, 2.75rem);
+  line-height: 1.1;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--gds-color-content-default-primary);
+}
+
+.docs-lead {
+  margin: 0;
+  max-width: 40rem;
+  font: var(--gds-type-body-l, var(--gds-type-body-m));
+  font-size: 1.125rem;
+  line-height: 1.6;
+  color: var(--gds-color-content-default-secondary);
+}
+
+.docs-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gds-space-gap-sm);
+  margin-top: var(--gds-space-gap-xs);
+}
+
+/* Links that look like GDS buttons: they go to pages, they don't act. */
+.docs-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 var(--gds-space-inset-lg);
+  border: var(--gds-border-width-default) solid var(--oe-blue);
+  border-radius: var(--gds-radius-control);
+  background: var(--oe-blue);
+  color: var(--gds-color-content-on-tool-primary);
+  font: var(--gds-type-body-m-strong);
+  text-decoration: none;
+}
+
+.docs-button:hover {
+  background: var(--oe-blue-strong);
+  border-color: var(--oe-blue-strong);
+}
+
+.docs-button--quiet {
+  background: transparent;
+  color: var(--oe-blue-strong);
+  border-color: var(--oe-blue-strong);
+}
+
+.docs-button--quiet:hover {
+  background: var(--gds-color-surface-default-subtle, #f1f5f9);
+  color: var(--oe-blue-deep);
+}
+
+.docs-section {
+  display: grid;
+  gap: var(--gds-space-gap-md);
+  scroll-margin-top: 1.5rem;
+}
+
+.docs-section > p,
+.docs-list,
+.docs-steps,
+.docs-defs dd {
+  margin: 0;
+  font: var(--gds-type-body-m);
+  line-height: 1.65;
+}
+
+.docs-h2 {
+  margin: 0;
+  font: var(--gds-type-title);
+  font-size: 1.625rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.docs-anchor {
+  color: inherit;
+  text-decoration: none;
+  scroll-margin-top: 1.5rem;
+  border-radius: var(--gds-radius-control);
+}
+
+.docs-anchor:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--gds-color-line-border-subtle);
+  text-underline-offset: 0.25em;
+}
+
+.docs-article a:not(.docs-button, .docs-anchor, .gds-button) {
+  color: var(--oe-blue-strong);
+  text-underline-offset: 0.2em;
+}
+
+.docs-article code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.875em;
+  overflow-wrap: anywhere;
+}
+
+.docs-article :not(pre) > code {
+  padding: 0.1em 0.35em;
+  border-radius: 0.3rem;
+  background: var(--gds-color-surface-default-subtle, #f1f5f9);
+}
+
+.docs-steps,
+.docs-list {
+  display: grid;
+  gap: var(--gds-space-gap-sm);
+  padding-left: 1.5rem;
+}
+
+.docs-note {
+  padding: var(--gds-space-inset-md) var(--gds-space-inset-lg);
+  border-left: 3px solid var(--oe-blue);
+  border-radius: 0 var(--gds-radius-control) var(--gds-radius-control) 0;
+  background: #eaf0ff;
+}
+
+.docs-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0;
+  overflow: hidden;
+  border: var(--gds-border-width-default) solid
+    var(--gds-color-line-border-subtle);
+  border-radius: var(--gds-radius-container, 0.75rem);
+  background: var(--gds-color-line-border-subtle);
+}
+
+.docs-facts__item {
+  display: grid;
+  gap: 2px;
+  align-content: start;
+  padding: var(--gds-space-inset-md) var(--gds-space-inset-lg);
+  background: var(--gds-color-surface-default-base);
+}
+
+.docs-facts dt {
+  font: var(--gds-type-label);
+  color: var(--gds-color-content-default-secondary);
+}
+
+.docs-facts dd {
+  margin: 0;
+  font: var(--gds-type-body-s);
+  line-height: 1.5;
+}
+
+.docs-defs {
+  display: grid;
+  gap: var(--gds-space-gap-xs);
+  margin: 0;
+}
+
+.docs-defs dt {
+  margin-top: var(--gds-space-gap-sm);
+  font: var(--gds-type-body-m-strong);
+}
+
+.docs-code {
+  margin: 0;
+  overflow: hidden;
+  border: var(--gds-border-width-default) solid
+    var(--gds-color-line-border-subtle);
+  border-radius: var(--gds-radius-container, 0.75rem);
+  background: #f8fafc;
+}
+
+.docs-code__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gds-space-gap-sm);
+  padding: var(--gds-space-inset-xs) var(--gds-space-inset-xs)
+    var(--gds-space-inset-xs) var(--gds-space-inset-md);
+  border-bottom: var(--gds-border-width-default) solid
+    var(--gds-color-line-border-subtle);
+  background: var(--gds-color-surface-default-base);
+}
+
+.docs-code__label {
+  font: var(--gds-type-label);
+  color: var(--gds-color-content-default-secondary);
+}
+
+.docs-code__pre {
+  margin: 0;
+  padding: var(--gds-space-inset-md) var(--gds-space-inset-lg);
+  overflow-x: auto;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: #0f172a;
+}
+
+.docs-code__pre code {
+  overflow-wrap: normal;
+  font-size: inherit;
+}
+
+.docs-table {
+  width: 100%;
+  border-collapse: collapse;
+  font: var(--gds-type-body-s);
+  line-height: 1.55;
+}
+
+.docs-table th,
+.docs-table td {
+  padding: var(--gds-space-inset-sm) var(--gds-space-inset-md);
+  border-bottom: var(--gds-border-width-default) solid
+    var(--gds-color-line-border-subtle);
+  text-align: left;
+  vertical-align: top;
+}
+
+.docs-table thead th {
+  font: var(--gds-type-label);
+  color: var(--gds-color-content-default-secondary);
+}
+
+.docs-table tbody th {
+  width: 34%;
+  font-weight: 600;
+}
+
+@media (width <= 64rem) {
+  .docs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .docs-toc {
+    position: static;
+    padding: var(--gds-space-inset-md) var(--gds-space-inset-lg);
+    border: var(--gds-border-width-default) solid
+      var(--gds-color-line-border-subtle);
+    border-radius: var(--gds-radius-container, 0.75rem);
+  }
+
+  .docs-toc__list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-left: 0;
+  }
+
+  .docs-toc__link {
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .docs-article {
+    max-width: none;
+  }
+}
+
+@media (width <= 40rem) {
+  .docs-facts,
+  .docs-toc__list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

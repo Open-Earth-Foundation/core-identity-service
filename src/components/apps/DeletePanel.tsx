@@ -3,13 +3,16 @@
 import { Alert, Button, Card, Dialog } from "@open-earth-foundation/gds-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { adminRequest } from "../../admin-api";
+import { apiRequest } from "./api";
+import { type AppScope, appsHome, clientsApi } from "./scope";
 
 /** Deletes the app, after asking. */
 export default function DeletePanel({
+  scope = "admin",
   clientId,
   name,
 }: {
+  scope?: AppScope;
   clientId: string;
   name: string;
 }) {
@@ -22,8 +25,8 @@ export default function DeletePanel({
     setBusy(true);
     setProblem(null);
     try {
-      await adminRequest("DELETE", `/api/admin/clients/${clientId}/`);
-      router.push(`/admin/apps/?deleted=${encodeURIComponent(name)}`);
+      await apiRequest("DELETE", clientsApi(scope, clientId));
+      router.push(`${appsHome(scope)}?deleted=${encodeURIComponent(name)}`);
       router.refresh();
     } catch (err) {
       setOpen(false);

@@ -16,12 +16,16 @@ import ClientService from "@/backend/oauth/ClientService";
 import { isProtectedClient } from "@/lib/admin";
 import { adminPage } from "@/lib/admin-page";
 import AdminFrame, { AdminHeader, NotAllowed } from "../AdminFrame";
-import { PlusIcon } from "../icons";
-import AppMark, { appDescription, appName, formatDate } from "./AppMark";
+import AppMark, {
+  appDescription,
+  appName,
+  formatDate,
+} from "@/components/apps/AppMark";
+import { PlusIcon } from "@/components/apps/icons";
 
 export const metadata: Metadata = { title: "Apps · OpenEarth Identity admin" };
 
-/** Every app people sign in to with an OpenEarth account. */
+/** Every app people sign in to with an OpenEarth Identity account. */
 export default async function AppsPage({
   searchParams,
 }: {
@@ -31,12 +35,13 @@ export default async function AppsPage({
   if (!viewer.isAdmin) return <NotAllowed email={viewer.email} />;
   const { deleted } = await searchParams;
   const apps = await ClientService.list();
+  const waiting = apps.filter((app) => app.testing && app.publishRequestedAt);
 
   return (
     <AdminFrame email={viewer.email}>
       <AdminHeader
         title="Apps"
-        description="The apps people sign in to with their OpenEarth account. Each one shows its own name and logo on the sign-in page."
+        description="The apps people sign in to with their OpenEarth Identity account. Each one shows its own name and logo on the sign-in page."
         actions={
           <Button
             nativeButton={false}
@@ -54,11 +59,39 @@ export default async function AppsPage({
         </Alert>
       ) : null}
 
+      {waiting.length > 0 ? (
+        <Alert
+          kind="info"
+          title={
+            waiting.length === 1
+              ? "1 app is waiting for you to let everyone sign in"
+              : `${waiting.length} apps are waiting for you to let everyone sign in`
+          }
+        >
+          <ul className="admin-waiting">
+            {waiting.map((app) => (
+              <li key={app.clientId}>
+                <Link
+                  className="auth-link"
+                  href={`/admin/apps/${encodeURIComponent(app.clientId)}/`}
+                >
+                  {appName(app.name)}
+                </Link>{" "}
+                <span className="admin-muted">
+                  by {app.ownerEmail ?? "a developer"}, asked{" "}
+                  {formatDate(app.publishRequestedAt!)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Alert>
+      ) : null}
+
       {apps.length === 0 ? (
         <AppShellEmpty title="No apps yet">
           <p>
             Register an app so people can sign in to it with their OpenEarth
-            account.
+            Identity account.
           </p>
         </AppShellEmpty>
       ) : (
@@ -100,7 +133,9 @@ export default async function AppsPage({
                             {isProtectedClient(app.clientId) ? (
                               <Badge kind="info">Protected</Badge>
                             ) : null}
-                            {app.testing ? (
+                            {app.testing && app.publishRequestedAt ? (
+                              <Badge kind="info">Waiting for you</Badge>
+                            ) : app.testing ? (
                               <Badge kind="warning">Testing</Badge>
                             ) : null}
                           </div>

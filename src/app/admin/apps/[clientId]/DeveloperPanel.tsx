@@ -3,8 +3,8 @@
 import { Alert, Badge, Button, Card } from "@open-earth-foundation/gds-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { adminRequest } from "../../admin-api";
-import { formatDate } from "../AppMark";
+import { apiRequest } from "@/components/apps/api";
+import { formatDate } from "@/components/apps/AppMark";
 
 /** Who registered the app, and whether the Tech Team approved them. */
 export default function DeveloperPanel({
@@ -26,7 +26,7 @@ export default function DeveloperPanel({
     setBusy(true);
     setProblem(null);
     try {
-      await adminRequest(
+      await apiRequest(
         approve ? "PUT" : "DELETE",
         `/api/admin/developers/${sub}/`,
       );

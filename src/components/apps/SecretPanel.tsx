@@ -3,14 +3,17 @@
 import { Alert, Button, Card, Dialog } from "@open-earth-foundation/gds-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { adminRequest } from "../../admin-api";
-import SecretOnce from "../SecretOnce";
+import { apiRequest } from "./api";
+import { type AppScope, clientsApi } from "./scope";
+import SecretOnce from "./SecretOnce";
 
 /** Makes a new secret when the old one is lost or may have leaked. */
 export default function SecretPanel({
+  scope = "admin",
   clientId,
   confidential,
 }: {
+  scope?: AppScope;
   clientId: string;
   confidential: boolean;
 }) {
@@ -38,9 +41,9 @@ export default function SecretPanel({
     setBusy(true);
     setProblem(null);
     try {
-      const data = await adminRequest<{ secret: string }>(
+      const data = await apiRequest<{ secret: string }>(
         "POST",
-        `/api/admin/clients/${clientId}/secret/`,
+        clientsApi(scope, clientId, "secret"),
       );
       setOpen(false);
       setSecret(data.secret);

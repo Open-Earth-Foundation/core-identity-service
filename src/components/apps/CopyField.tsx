@@ -2,7 +2,7 @@
 
 import { Button } from "@open-earth-foundation/gds-react";
 import { useId, useState } from "react";
-import { CopyIcon } from "../icons";
+import { CopyIcon } from "./icons";
 
 /**
  * A read-only value with a Copy button, in the GDS text field's look. A plain
