@@ -1,14 +1,11 @@
 import { redirect } from "next/navigation";
 import SessionService from "@/backend/SessionService";
-import { HomeUnauthenticated } from "./HomeUnauthenticated";
 
 /**
- * Signed-in users land on account security; everyone else sees the CTA.
+ * No home page of its own, like Google's accounts page: signed-in users go to
+ * their account, everyone else straight to sign in.
  */
 export default async function HomePage() {
   const session = await SessionService.current();
-  if (session) {
-    redirect("/account/security/");
-  }
-  return <HomeUnauthenticated />;
+  redirect(session ? "/account/security/" : "/login/");
 }

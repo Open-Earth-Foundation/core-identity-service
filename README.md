@@ -40,7 +40,7 @@ has the same bar and its pages in one centred column. A page takes an app's name
 and logo only from its own query: a `returnTo` back to `/oauth/authorize/` (or the
 consent page's `client_id`) for a registered app and one of its registered return
 addresses. So opening OpenEarth Identity directly shows its own name, and a page
-never names an app it will not send the person back to. The 1.0.0 packages are on GitHub Packages, which
+never names an app it will not send the person back to. Like Google's accounts page, there is no home page of its own: `/` sends people to sign in, or to their account once they are signed in. The 1.0.0 packages are on GitHub Packages, which
 needs a token even to read, so their published tarballs are vendored under
 `vendor/@open-earth-foundation/` and this public repo builds without one (see
 `vendor/README.md`).

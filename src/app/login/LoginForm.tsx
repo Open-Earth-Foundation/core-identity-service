@@ -127,7 +127,7 @@ export default function LoginForm() {
       lead={
         brand.clientName
           ? "Use your OpenEarth Identity account: one account for every app that uses it."
-          : "Use your email and password."
+          : "Use your OpenEarth Identity account."
       }
       footer={
         <>
