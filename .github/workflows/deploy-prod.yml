@@ -192,7 +192,7 @@ jobs:
           # Prefer the shared prod ingress if it already exists (same pattern as
           # identity-test). Otherwise apply the dedicated Identity Ingress.
           if kubectl get ingress ingress -n default >/dev/null 2>&1; then
-            if ! kubectl get ingress ingress -n default -o jsonpath='{.spec.rules[*].host}' | grep -q 'identity.openearth.io'; then
+            if ! kubectl get ingress ingress -n default -o jsonpath='{.spec.rules[*].host}' | grep -q 'identity.citycatalyst.io'; then
               kubectl patch ingress ingress -n default --type=json --patch-file k8s/prod/ingress-patch.json
             fi
           else
@@ -253,6 +253,6 @@ jobs:
       - name: Post-deploy smoke
         if: steps.deploy.outputs.status == 'success'
         run: |
-          curl -fsS "https://identity.openearth.io/api/health/" | grep -q '"status":"ok"'
-          curl -fsS "https://identity.openearth.io/.well-known/openid-configuration/" | grep -q '"issuer":"https://identity.openearth.io"'
-          curl -fsS "https://identity.openearth.io/.well-known/jwks.json/" | grep -q '"alg":"RS256"'
+          curl -fsS "https://identity.citycatalyst.io/api/health/" | grep -q '"status":"ok"'
+          curl -fsS "https://identity.citycatalyst.io/.well-known/openid-configuration/" | grep -q '"issuer":"https://identity.citycatalyst.io"'
+          curl -fsS "https://identity.citycatalyst.io/.well-known/jwks.json/" | grep -q '"alg":"RS256"'

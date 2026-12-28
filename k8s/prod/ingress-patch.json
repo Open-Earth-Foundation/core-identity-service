@@ -3,7 +3,7 @@
     "op": "add",
     "path": "/spec/rules/-",
     "value": {
-      "host": "identity.openearth.io",
+      "host": "identity.citycatalyst.io",
       "http": {
         "paths": [
           {

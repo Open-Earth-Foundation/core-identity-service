@@ -50,9 +50,9 @@ spec:
             - name: HOSTNAME
               value: "0.0.0.0"
             - name: PUBLIC_ORIGIN
-              value: "https://identity.openearth.io"
+              value: "https://identity.citycatalyst.io"
             - name: OAUTH_ISSUER
-              value: "https://identity.openearth.io"
+              value: "https://identity.citycatalyst.io"
             - name: TOTP_ISSUER
               value: "OpenEarth Identity"
             # Same SES endpoint as CityCatalyst production.
@@ -63,7 +63,7 @@ spec:
             - name: SMTP_SECURE
               value: "false"
             - name: SMTP_FROM
-              value: "identity@openearth.io"
+              value: "identity@citycatalyst.io"
           readinessProbe:
             httpGet:
               path: /api/health/

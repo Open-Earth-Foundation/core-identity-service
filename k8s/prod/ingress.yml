@@ -1,6 +1,6 @@
-# Dedicated Identity host on the production cluster. Point DNS for
-# identity.openearth.io at the prod load balancer (same cluster as
-# citycatalyst.io). TLS is terminated on that ALB.
+# Dedicated Identity host on the production cluster. DNS for
+# identity.citycatalyst.io already points at the same load balancer as
+# citycatalyst.io. TLS is terminated on that ALB.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -11,7 +11,7 @@ metadata:
 spec:
   ingressClassName: nginx
   rules:
-    - host: identity.openearth.io
+    - host: identity.citycatalyst.io
       http:
         paths:
           - path: /

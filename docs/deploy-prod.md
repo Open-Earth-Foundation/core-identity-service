@@ -6,19 +6,19 @@ Mirrors CityCatalyst **web-tag.yml** rules:
 |-------|---------|------------|---------|------|
 | Develop IdP | Manual `deploy-dev.yml` | `:sha`, `:latest` | Shared/dev EKS | `identity.openearth.dev` |
 | Staging IdP | Push `main` → `deploy-test.yml` | `:sha`, `:main` | Shared/dev EKS | `identity-test.openearth.dev` |
-| Production IdP | Tag `vX.Y.Z` → `deploy-prod.yml` | `:sha`, `:stable`, `:X.Y.Z` | **Prod EKS** | `identity.openearth.io` |
+| Production IdP | Tag `vX.Y.Z` → `deploy-prod.yml` | `:sha`, `:stable`, `:X.Y.Z` | **Prod EKS** | `identity.citycatalyst.io` |
 
 Prerelease tags (`v1.2.3-rc.0`) are ignored, same as CityCatalyst.
 
 Postgres is **RDS**. Credentials come from GitHub `*_PROD` secrets. Do not reuse develop or staging RDS, signing keys, or TOTP seal keys.
 
-`identity.openearth.io` is the production issuer. DNS for that host is not in place yet: create an A/ALIAS (or CNAME) to the **prod** CityCatalyst load balancer, not the shared/dev ALB used by `*.openearth.dev`. The first deploy still needs the ingress host rule, a TLS cert that covers the host, and a healthy Identity process behind it.
+`identity.citycatalyst.io` is the production issuer. DNS already resolves to the same load balancer as `citycatalyst.io`. The first deploy still needs the ingress host rule, a TLS cert that covers the host, and a healthy Identity process behind it.
 
 ## One-time setup
 
-1. **DNS / TLS** — point `identity.openearth.io` at the prod ALB and issue a certificate that covers that host. Do not reuse the `openearth.dev` shared ALB.
+1. **DNS / TLS** — confirm `identity.citycatalyst.io` stays on the prod ALB and that the certificate covers that host.
 2. **RDS** — create a production Identity database. EKS prod nodes must reach it (security group + subnet). Do not put Identity on the CityCatalyst `cc-db`.
-3. **SES** — verify `identity@openearth.io` (or change `SMTP_FROM` in `k8s/prod/core-identity.yml` to an already verified prod sender).
+3. **SES** — verify `identity@citycatalyst.io` (or change `SMTP_FROM` in `k8s/prod/core-identity.yml` to an already verified prod sender).
 4. **GitHub secrets** on `core-identity-service` (production-only values):
 
    | Secret | Purpose |
@@ -54,9 +54,9 @@ Postgres is **RDS**. Credentials come from GitHub `*_PROD` secrets. Do not reuse
 2. Tag `vX.Y.Z` on the commit that should go to production.
 3. `deploy-prod.yml` runs checks, publishes versioned images, migrates RDS, and rolls `core-identity-prod` (2 replicas).
 4. Smoke:
-   - `GET https://identity.openearth.io/api/health/`
-   - `GET https://identity.openearth.io/.well-known/openid-configuration/`
-   - `GET https://identity.openearth.io/.well-known/jwks.json/`
+   - `GET https://identity.citycatalyst.io/api/health/`
+   - `GET https://identity.citycatalyst.io/.well-known/openid-configuration/`
+   - `GET https://identity.citycatalyst.io/.well-known/jwks.json/`
 
 Manual redeploy of an existing version: Actions → **Deploy identity prod (tag)** → workflow_dispatch → set `image_tag` to `1.2.3`.
 

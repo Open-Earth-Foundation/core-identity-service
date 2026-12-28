@@ -2,7 +2,7 @@
 
 Bring OpenEarth Identity up on the prod cluster, then point CityCatalyst production at it.
 
-**Host:** `https://identity.openearth.io`  
+**Host:** `https://identity.citycatalyst.io`  
 **CityCatalyst:** `https://citycatalyst.io`  
 **Unblocked by:** develop + staging IdPs, [CC-1340](https://linear.app/openearth/issue/CC-1340) reviewer sign-off.
 
@@ -13,8 +13,8 @@ Do not tag a CityCatalyst production release that has CC-1283 until Identity pro
 - [ ] CC-1340 security review signed
 - [ ] Staging smoke on https://citycatalyst-test.openearth.dev → identity-test is green
 - [ ] Prod Identity secrets exist (`*_PROD`, prod EKS, prod RDS)
-- [ ] DNS: `identity.openearth.io` points at the prod ALB, cert covers that host
-- [ ] `identity@openearth.io` (or chosen `SMTP_FROM`) is verified in SES
+- [ ] DNS: `identity.citycatalyst.io` points at the prod ALB, cert covers that host
+- [ ] `identity@citycatalyst.io` (or chosen `SMTP_FROM`) is verified in SES
 
 ## Deploy Identity prod
 
@@ -22,9 +22,9 @@ Manifests under `k8s/prod/`. Process: [`deploy-prod.md`](./deploy-prod.md).
 
 - [ ] RDS `identity` database created; prod EKS can reach it
 - [ ] Tag `vX.Y.Z` deploys `core-identity-prod` (2 replicas)
-- [ ] Ingress serves `identity.openearth.io`
+- [ ] Ingress serves `identity.citycatalyst.io`
 - [ ] Health, discovery, and JWKS succeed on the prod host
-- [ ] Issuer in discovery is `https://identity.openearth.io`
+- [ ] Issuer in discovery is `https://identity.citycatalyst.io`
 
 ## Register CC client
 
@@ -46,7 +46,7 @@ Manifests under `k8s/prod/`. Process: [`deploy-prod.md`](./deploy-prod.md).
 On the CityCatalyst repo, `web-tag.yml` must set:
 
 - `IDENTITY_SERVICE_LOGIN`
-- `IDENTITY_ISSUER=https://identity.openearth.io`
+- `IDENTITY_ISSUER=https://identity.citycatalyst.io`
 - `IDENTITY_CLIENT_ID` / `IDENTITY_CLIENT_SECRET` from prod secrets
 - `NEXT_PUBLIC_IDENTITY_ISSUER` / `NEXT_PUBLIC_IDENTITY_CLIENT_ID`
 - `IDENTITY_SERVICE_API_KEY`

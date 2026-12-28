@@ -189,7 +189,7 @@ passed in at runtime.
 - Staging IdP: push to `main` → [`deploy-test.yml`](./.github/workflows/deploy-test.yml)
   → `https://identity-test.openearth.dev` ([`docs/deploy-test.md`](./docs/deploy-test.md)).
 - Production IdP: tag `vX.Y.Z` → [`deploy-prod.yml`](./.github/workflows/deploy-prod.yml)
-  → `https://identity.openearth.io` on the prod EKS cluster
+  → `https://identity.citycatalyst.io` on the prod EKS cluster
   ([`docs/deploy-prod.md`](./docs/deploy-prod.md), CC-1338).
 
 ## Where this comes from
