@@ -1,0 +1,23 @@
+[
+  {
+    "op": "add",
+    "path": "/spec/rules/-",
+    "value": {
+      "host": "identity.citycatalyst.io",
+      "http": {
+        "paths": [
+          {
+            "path": "/",
+            "pathType": "Prefix",
+            "backend": {
+              "service": {
+                "name": "core-identity-prod",
+                "port": { "number": 3000 }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+]

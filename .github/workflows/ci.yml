@@ -3,6 +3,7 @@ name: CI
 # Checks on every pull request. Pushes to develop publish :latest (dev IdP).
 # Pushes to main publish via deploy-test.yml (:main + SHA) for identity-test,
 # matching CityCatalyst web-test rules. Dev deploy stays manual (deploy-dev.yml).
+# Production deploys from version tags via deploy-prod.yml (CityCatalyst web-tag rules).
 permissions:
   contents: read
 

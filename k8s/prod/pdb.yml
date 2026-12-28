@@ -1,0 +1,11 @@
+# Keep one Identity pod available during voluntary disruptions (node drain).
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: core-identity-prod-pdb
+  namespace: default
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: core-identity-prod
