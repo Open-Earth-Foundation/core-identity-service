@@ -1,0 +1,23 @@
+# Dedicated Identity host on the production cluster. Point DNS for
+# identity.openearth.io at the prod load balancer (same cluster as
+# citycatalyst.io). TLS is terminated on that ALB.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: identity-prod-ingress
+  namespace: default
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "2m"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: identity.openearth.io
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: core-identity-prod
+                port:
+                  number: 3000

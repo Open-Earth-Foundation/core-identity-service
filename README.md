@@ -178,21 +178,19 @@ The image uses Next.js standalone output and runs as a non-root user (uid
 1001). `.env` files are excluded from the build context, so configuration is
 passed in at runtime.
 
-## CI and deployment (draft, CC-1282)
+## CI and deployment
 
 - `.github/workflows/ci.yml` runs lint, typecheck, test, build and a Docker
   build on pull requests. Pushes to `develop` also publish the image to
   `ghcr.io/open-earth-foundation/core-identity-service` as `:<sha>` and
   `:latest`.
-- `k8s/dev/core-identity.yml` is a draft Deployment and Service with probes on
-  `/api/health/`. It has not been applied to any cluster.
-- `.github/workflows/deploy-dev.yml` deploys a chosen image tag to the dev
-  cluster. It is manual only and fails at the first step until the cluster
-  secrets (`AWS_ACCESS_KEY_ID_EKS_DEV_USER`, `AWS_SECRET_ACCESS_KEY_EKS_DEV_USER`,
-  `EKS_DEV_NAME`) are added to this repository.
-- Not decided yet: the namespace, the ingress paths on the shared origin, and
-  where the identity database runs. The dev ingress lives in the CityCatalyst
-  repository.
+- Develop IdP: manual [`deploy-dev.yml`](./.github/workflows/deploy-dev.yml)
+  → `https://identity.openearth.dev` ([`docs/deploy-dev.md`](./docs/deploy-dev.md)).
+- Staging IdP: push to `main` → [`deploy-test.yml`](./.github/workflows/deploy-test.yml)
+  → `https://identity-test.openearth.dev` ([`docs/deploy-test.md`](./docs/deploy-test.md)).
+- Production IdP: tag `vX.Y.Z` → [`deploy-prod.yml`](./.github/workflows/deploy-prod.yml)
+  → `https://identity.openearth.io` on the prod EKS cluster
+  ([`docs/deploy-prod.md`](./docs/deploy-prod.md), CC-1338).
 
 ## Where this comes from
 

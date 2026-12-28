@@ -1,0 +1,100 @@
+# Production OpenEarth Identity. Lives on the CityCatalyst prod EKS cluster
+# (same cluster as citycatalyst.io), not the shared/dev cluster.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: core-identity-prod
+  namespace: default
+  labels:
+    app: core-identity-prod
+spec:
+  # CC-1339: start prod at 2 replicas so a rolling update or AZ blip does not
+  # take login down. Sessions and auth codes are database rows.
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: core-identity-prod
+  template:
+    metadata:
+      labels:
+        app: core-identity-prod
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+      containers:
+        - name: core-identity
+          # deploy-prod.yml replaces this with the release version tag.
+          image: ghcr.io/open-earth-foundation/core-identity-service:stable
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 3000
+          securityContext:
+            allowPrivilegeEscalation: false
+          envFrom:
+            - configMapRef:
+                name: identity-prod-db-configmap
+          # Sensitive values are applied by deploy-prod.yml via
+          # `kubectl set env` from GitHub Actions secrets (same pattern as CC).
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: PORT
+              value: "3000"
+            - name: HOSTNAME
+              value: "0.0.0.0"
+            - name: PUBLIC_ORIGIN
+              value: "https://identity.openearth.io"
+            - name: OAUTH_ISSUER
+              value: "https://identity.openearth.io"
+            - name: TOTP_ISSUER
+              value: "OpenEarth Identity"
+            # Same SES endpoint as CityCatalyst production.
+            - name: SMTP_HOST
+              value: "email-smtp.us-east-1.amazonaws.com"
+            - name: SMTP_PORT
+              value: "587"
+            - name: SMTP_SECURE
+              value: "false"
+            - name: SMTP_FROM
+              value: "identity@openearth.io"
+          readinessProbe:
+            httpGet:
+              path: /api/health/
+              port: 3000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/health/
+              port: 3000
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 200m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: core-identity-prod
+  namespace: default
+  labels:
+    app: core-identity-prod
+spec:
+  type: ClusterIP
+  selector:
+    app: core-identity-prod
+  ports:
+    - port: 3000
+      targetPort: 3000

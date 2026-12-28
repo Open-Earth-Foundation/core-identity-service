@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: identity-prod-db-configmap
+  namespace: default
+data:
+  # Non-secret defaults. Host / user / password / SSL come from GitHub Actions
+  # secrets via `kubectl set env` (RDS). See docs/deploy-prod.md.
+  DATABASE_PORT: "5432"
+  DATABASE_NAME: "identity"

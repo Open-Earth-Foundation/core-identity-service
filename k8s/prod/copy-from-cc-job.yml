@@ -1,0 +1,81 @@
+# Copy production CityCatalyst users (credentials + 2FA) into identity prod.
+# Production CC still has password_hash until the CC-1338 cutover ships CC-1283,
+# so this uses scripts/copy-from-citycatalyst.ts, not the post-1283 copier.
+#
+# Dry-run by default. After reviewing counts:
+#   1. Back up the identity prod RDS database.
+#   2. Change the Job args to add --apply.
+#   3. Inject RDS + CC DB env (see docs/deploy-prod.md).
+#
+#   kubectl apply -f k8s/prod/copy-from-cc-job.yml
+#   kubectl logs job/identity-prod-copy-from-cc -f
+#   kubectl delete job identity-prod-copy-from-cc
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: identity-prod-copy-from-cc
+  namespace: default
+spec:
+  ttlSecondsAfterFinished: 86400
+  backoffLimit: 1
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: copy
+          image: node:22-alpine
+          workingDir: /work
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              cp /scripts/copy-from-citycatalyst.ts ./copy-from-citycatalyst.ts
+              npm init -y >/dev/null
+              npm install pg@8.23.1 dotenv@17.4.2 tsx@4 --silent
+              # Dry run by default. Swap to: npx tsx copy-from-citycatalyst.ts --apply
+              npx tsx copy-from-citycatalyst.ts
+          env:
+            - name: DATABASE_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: identity-prod-db-configmap
+                  key: DATABASE_PORT
+            - name: DATABASE_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: identity-prod-db-configmap
+                  key: DATABASE_NAME
+            # Host / user / password / SSL for identity RDS are injected at
+            # apply time. They are not stored in the ConfigMap.
+            - name: CITYCATALYST_DATABASE_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: cc-db-configmap
+                  key: DATABASE_HOST
+            - name: CITYCATALYST_DATABASE_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: cc-db-configmap
+                  key: DATABASE_NAME
+            - name: CITYCATALYST_DATABASE_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: cc-db-configmap
+                  key: DATABASE_USER
+            - name: CITYCATALYST_DATABASE_PASSWORD
+              valueFrom:
+                configMapKeyRef:
+                  name: cc-db-configmap
+                  key: DATABASE_PASSWORD
+            - name: CITYCATALYST_DATABASE_PORT
+              value: "5432"
+            - name: CITYCATALYST_DATABASE_USE_SSL
+              value: "true"
+          volumeMounts:
+            - name: script
+              mountPath: /scripts
+              readOnly: true
+      volumes:
+        - name: script
+          configMap:
+            name: identity-prod-copy-script

@@ -6,6 +6,7 @@ Mirrors CityCatalyst **web-test** rules:
 |-------|--------|------------|--------|
 | Develop IdP (`identity.openearth.dev`) | `develop` | `:sha`, `:latest` | Manual `deploy-dev.yml` |
 | Staging IdP (`identity-test.openearth.dev`) | `main` | `:sha`, `:main` | Auto `deploy-test.yml` on push |
+| Production IdP (`identity.openearth.io`) | tag `vX.Y.Z` | `:sha`, `:stable`, `:X.Y.Z` | Auto `deploy-prod.yml` (CC-1338) |
 
 Postgres for both tracks is **RDS**. Credentials come from GitHub secrets (separate per environment).
 

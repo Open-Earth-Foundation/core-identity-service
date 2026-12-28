@@ -1,0 +1,36 @@
+# One-shot schema migration for the production Identity DB (CC-1338).
+# Prefer pinning image to <version>-migrate when promoting a known release.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: identity-prod-migrate-manual
+  namespace: default
+  labels:
+    app: identity-prod-migrate
+spec:
+  ttlSecondsAfterFinished: 86400
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app: identity-prod-migrate
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: identity-migrate
+          image: ghcr.io/open-earth-foundation/core-identity-service:stable-migrate
+          imagePullPolicy: Always
+          envFrom:
+            - configMapRef:
+                name: identity-prod-db-configmap
+          env:
+            - name: NODE_ENV
+              value: "production"
+          command: ["npm", "run", "db:migrate"]
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"

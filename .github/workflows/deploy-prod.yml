@@ -1,0 +1,258 @@
+name: Deploy identity prod (tag)
+
+# Same rules as CityCatalyst web-tag.yml:
+# version tag vX.Y.Z (no hyphen / prerelease) → test → build → deploy prod EKS.
+# Staging stays on deploy-test.yml (push to main). Dev stays manual.
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Existing GHCR tag to deploy (release version, e.g. 1.0.0)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  checks:
+    name: Lint, typecheck and build
+    if: ${{ !contains(github.ref, '-') }}
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: core_identity_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d core_identity_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_HOST: localhost
+      DATABASE_PORT: 5432
+      DATABASE_NAME: core_identity_test
+      DATABASE_USER: postgres
+      DATABASE_PASSWORD: postgres
+      DATABASE_USE_SSL: "false"
+      IDENTITY_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      PUBLIC_ORIGIN: http://localhost:3000
+      CSRF_SECRET: ci-csrf-secret
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Migrate test database
+        run: npm run db:migrate
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+  pushToGHCR:
+    name: Build and push images
+    needs: [checks]
+    if: ${{ !contains(github.ref, '-') && (github.event_name == 'push' || inputs.image_tag == '') }}
+    runs-on: ubuntu-latest
+    outputs:
+      image_tag: ${{ steps.tag.outputs.image_tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve image tag
+        id: tag
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            VERSION=${GITHUB_REF#refs/tags/v}
+          else
+            VERSION=${{ github.sha }}
+          fi
+          echo "image_tag=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "full_version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "major_version=$(echo $VERSION | cut -d. -f1)" >> "$GITHUB_OUTPUT"
+          echo "minor_version=$(echo $VERSION | cut -d. -f1-2)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push app image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: release
+          push: true
+          tags: |
+            ghcr.io/open-earth-foundation/core-identity-service:${{ github.sha }}
+            ghcr.io/open-earth-foundation/core-identity-service:stable
+            ghcr.io/open-earth-foundation/core-identity-service:${{ steps.tag.outputs.major_version }}
+            ghcr.io/open-earth-foundation/core-identity-service:${{ steps.tag.outputs.minor_version }}
+            ghcr.io/open-earth-foundation/core-identity-service:${{ steps.tag.outputs.full_version }}
+
+      - name: Build and push migrate image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: migrate
+          push: true
+          tags: |
+            ghcr.io/open-earth-foundation/core-identity-service:${{ github.sha }}-migrate
+            ghcr.io/open-earth-foundation/core-identity-service:stable-migrate
+            ghcr.io/open-earth-foundation/core-identity-service:${{ steps.tag.outputs.major_version }}-migrate
+            ghcr.io/open-earth-foundation/core-identity-service:${{ steps.tag.outputs.minor_version }}-migrate
+            ghcr.io/open-earth-foundation/core-identity-service:${{ steps.tag.outputs.full_version }}-migrate
+
+  deployToEKS:
+    name: Deploy to identity prod
+    needs: [pushToGHCR]
+    if: ${{ !contains(github.ref, '-') && always() && (needs.pushToGHCR.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.image_tag != '')) }}
+    runs-on: ubuntu-latest
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID_EKS_PROD_USER }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY_EKS_PROD_USER }}
+      EKS_PROD_NAME: ${{ secrets.EKS_PROD_NAME }}
+      IMAGE_TAG: ${{ inputs.image_tag != '' && inputs.image_tag || needs.pushToGHCR.outputs.image_tag }}
+      IDENTITY_ENCRYPTION_KEY: ${{ secrets.IDENTITY_ENCRYPTION_KEY_PROD }}
+      CSRF_SECRET: ${{ secrets.CSRF_SECRET_PROD }}
+      OAUTH_SIGNING_KEY: ${{ secrets.OAUTH_SIGNING_KEY_PROD }}
+      IDENTITY_SERVICE_CLIENTS: ${{ secrets.IDENTITY_SERVICE_CLIENTS_PROD }}
+      IDENTITY_ADMIN_EMAILS: ${{ secrets.IDENTITY_ADMIN_EMAILS_PROD }}
+      OAUTH_RESOURCE_SERVERS: ${{ secrets.OAUTH_RESOURCE_SERVERS_PROD }}
+      SMTP_USER: ${{ secrets.SMTP_USER_PROD }}
+      SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD_PROD }}
+      DATABASE_HOST: ${{ secrets.DATABASE_HOST_PROD }}
+      DATABASE_USER: ${{ secrets.DATABASE_USER_PROD }}
+      DATABASE_PASSWORD: ${{ secrets.DATABASE_PASSWORD_PROD }}
+      DATABASE_NAME: ${{ secrets.DATABASE_NAME_PROD }}
+      DATABASE_USE_SSL: ${{ secrets.DATABASE_USE_SSL_PROD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check secrets and tag
+        run: |
+          for name in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY EKS_PROD_NAME \
+            DATABASE_HOST DATABASE_USER DATABASE_PASSWORD \
+            IDENTITY_ENCRYPTION_KEY CSRF_SECRET OAUTH_SIGNING_KEY \
+            IDENTITY_SERVICE_CLIENTS SMTP_USER SMTP_PASSWORD IMAGE_TAG; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing $name (use *_PROD secrets for production IdP / RDS)."
+              exit 1
+            fi
+          done
+          if ! [[ "$IMAGE_TAG" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "::error::image_tag has unexpected characters."
+            exit 1
+          fi
+
+      - name: Connect to the production cluster
+        run: aws eks update-kubeconfig --name "$EKS_PROD_NAME" --region us-east-1
+
+      - name: Testing connection to EKS
+        run: kubectl get pods -n default
+
+      - name: Deploying identity prod
+        id: deploy
+        run: |
+          DB_NAME="${DATABASE_NAME:-identity}"
+          DB_SSL="${DATABASE_USE_SSL:-true}"
+          # Postgres is RDS. Do not apply in-cluster Postgres on prod.
+          kubectl apply -f k8s/prod/db-configmap.yml -n default
+          kubectl apply -f k8s/prod/core-identity.yml -n default
+          kubectl apply -f k8s/prod/pdb.yml -n default || echo "PDB apply skipped (requires policy API permissions)"
+
+          # Prefer the shared prod ingress if it already exists (same pattern as
+          # identity-test). Otherwise apply the dedicated Identity Ingress.
+          if kubectl get ingress ingress -n default >/dev/null 2>&1; then
+            if ! kubectl get ingress ingress -n default -o jsonpath='{.spec.rules[*].host}' | grep -q 'identity.openearth.io'; then
+              kubectl patch ingress ingress -n default --type=json --patch-file k8s/prod/ingress-patch.json
+            fi
+          else
+            kubectl apply -f k8s/prod/ingress.yml -n default
+          fi
+
+          kubectl delete job identity-prod-migrate-manual -n default --ignore-not-found
+          kubectl set env --local -f k8s/prod/migrate.yml \
+            DATABASE_HOST="$DATABASE_HOST" \
+            DATABASE_USER="$DATABASE_USER" \
+            DATABASE_PASSWORD="$DATABASE_PASSWORD" \
+            DATABASE_NAME="$DB_NAME" \
+            DATABASE_USE_SSL="$DB_SSL" \
+            -o yaml \
+            | sed "s|image: ghcr.io/open-earth-foundation/core-identity-service:stable-migrate|image: ghcr.io/open-earth-foundation/core-identity-service:${IMAGE_TAG}-migrate|" \
+            | kubectl apply -f - -n default
+          kubectl wait --for=condition=complete job/identity-prod-migrate-manual \
+            -n default --timeout=180s
+
+          kubectl rollout pause deployment/core-identity-prod -n default
+          trap 'kubectl rollout resume deployment/core-identity-prod -n default 2>/dev/null || true' EXIT
+          kubectl set image deployment/core-identity-prod \
+            core-identity="ghcr.io/open-earth-foundation/core-identity-service:${IMAGE_TAG}" \
+            -n default
+          kubectl set env deployment/core-identity-prod \
+            DATABASE_HOST="$DATABASE_HOST" \
+            DATABASE_USER="$DATABASE_USER" \
+            DATABASE_PASSWORD="$DATABASE_PASSWORD" \
+            DATABASE_NAME="$DB_NAME" \
+            DATABASE_USE_SSL="$DB_SSL" \
+            IDENTITY_ENCRYPTION_KEY="$IDENTITY_ENCRYPTION_KEY" \
+            CSRF_SECRET="$CSRF_SECRET" \
+            "OAUTH_SIGNING_KEY=$OAUTH_SIGNING_KEY" \
+            IDENTITY_SERVICE_CLIENTS="$IDENTITY_SERVICE_CLIENTS" \
+            SMTP_USER="$SMTP_USER" \
+            SMTP_PASSWORD="$SMTP_PASSWORD" \
+            -n default
+          if [ -n "$IDENTITY_ADMIN_EMAILS" ]; then
+            kubectl set env deployment/core-identity-prod \
+              IDENTITY_ADMIN_EMAILS="$IDENTITY_ADMIN_EMAILS" \
+              -n default
+          fi
+          if [ -n "$OAUTH_RESOURCE_SERVERS" ]; then
+            kubectl set env deployment/core-identity-prod \
+              "OAUTH_RESOURCE_SERVERS=$OAUTH_RESOURCE_SERVERS" \
+              -n default
+          fi
+          kubectl rollout resume deployment/core-identity-prod -n default
+          kubectl rollout status deployment/core-identity-prod -n default --timeout=300s
+
+      - name: Rollout diagnostics
+        if: failure()
+        run: |
+          # No describe/logs/-o yaml: they can print env values set via set env.
+          kubectl get rs,pods -l app=core-identity-prod -n default -o wide || true
+          kubectl get events -n default --sort-by=.lastTimestamp | grep 'core-identity-prod\|identity-prod' | tail -60 || true
+
+      - name: Post-deploy smoke
+        if: steps.deploy.outputs.status == 'success'
+        run: |
+          curl -fsS "https://identity.openearth.io/api/health/" | grep -q '"status":"ok"'
+          curl -fsS "https://identity.openearth.io/.well-known/openid-configuration/" | grep -q '"issuer":"https://identity.openearth.io"'
+          curl -fsS "https://identity.openearth.io/.well-known/jwks.json/" | grep -q '"alg":"RS256"'

@@ -41,6 +41,7 @@ bounded by access/ID token TTL (**15 minutes**) plus JWKS cache (**max-age=300**
 |-----|------|--------|
 | Develop | `identity.openearth.dev` | `OAUTH_SIGNING_KEY` |
 | Staging | `identity-test.openearth.dev` | `OAUTH_SIGNING_KEY_TEST` |
+| Production | `identity.openearth.io` | `OAUTH_SIGNING_KEY_PROD` |
 
 Do **not** reuse the same private key across environments.
 
