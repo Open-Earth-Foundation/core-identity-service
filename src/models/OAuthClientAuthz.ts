@@ -1,9 +1,13 @@
 import { DataTypes, Model, Optional, Sequelize } from "sequelize";
 
-/** A user's consent for a client. The row's existence is the grant. */
+/**
+ * A user's consent for a client. The row's existence is the grant; `scope` is
+ * what they allowed, space separated.
+ */
 export interface OAuthClientAuthzAttributes {
   clientId: string;
   userId: string;
+  scope: string;
   lastUsed?: Date | null;
   created?: Date;
 }
@@ -19,6 +23,7 @@ export class OAuthClientAuthz
 {
   declare clientId: string;
   declare userId: string;
+  declare scope: string;
   declare lastUsed: Date | null;
   declare created: Date;
 
@@ -36,6 +41,10 @@ export class OAuthClientAuthz
           allowNull: false,
           primaryKey: true,
           field: "user_id",
+        },
+        scope: {
+          type: DataTypes.TEXT,
+          allowNull: false,
         },
         lastUsed: {
           type: DataTypes.DATE,

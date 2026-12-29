@@ -359,6 +359,7 @@ erDiagram
     OAuthClientAuthz {
         string client_id PK, FK
         uuid user_id PK, FK
+        text scope "what the person allowed, space separated"
         timestamptz last_used "nullable"
         timestamptz created
     }

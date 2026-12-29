@@ -11,7 +11,12 @@ import {
   isProtectedClient,
 } from "@/lib/admin";
 import RefreshTokenService from "@/backend/oauth/RefreshTokenService";
-import { hasActiveGrant, recordGrant } from "@/backend/oauth/grants";
+import {
+  grantCovers,
+  grantedScopes,
+  hasActiveGrant,
+  recordGrant,
+} from "@/backend/oauth/grants";
 import { sha256Hex } from "@/lib/crypto";
 import {
   OAuthTokenType,
@@ -171,7 +176,7 @@ describeDb("OAuth protocol characterization (CC-1280)", () => {
       scope,
       nonce: "n-123",
     });
-    await recordGrant(clientId, userId);
+    await recordGrant(clientId, userId, scope);
     const res = await tokenRoute(
       formRequest("/oauth/token/", {
         grant_type: "authorization_code",
@@ -209,11 +214,22 @@ describeDb("OAuth protocol characterization (CC-1280)", () => {
     ).toBeNull();
   });
 
-  it("upserts a grant", async () => {
+  it("keeps the scopes of a grant, adding the ones allowed later", async () => {
     expect(await hasActiveGrant(publicClient.clientId, userId)).toBe(false);
-    await recordGrant(publicClient.clientId, userId);
-    await recordGrant(publicClient.clientId, userId);
+    expect(await grantedScopes(publicClient.clientId, userId)).toBeNull();
+    await recordGrant(publicClient.clientId, userId, "openid");
+    await recordGrant(publicClient.clientId, userId, "read openid read");
     expect(await hasActiveGrant(publicClient.clientId, userId)).toBe(true);
+    expect(await grantedScopes(publicClient.clientId, userId)).toEqual([
+      "openid",
+      "read",
+    ]);
+    expect(
+      await grantCovers(publicClient.clientId, userId, "read openid"),
+    ).toBe(true);
+    expect(
+      await grantCovers(publicClient.clientId, userId, "openid write"),
+    ).toBe(false);
   });
 
   it("issues a code and exchanges it with PKCE for access, refresh and id tokens", async () => {
@@ -483,7 +499,9 @@ describeDb("OAuth protocol characterization (CC-1280)", () => {
       await expect(
         ClientService.update(app.clientId, { redirectUris: [] }),
       ).rejects.toMatchObject({ statusCode: 400 });
-      expect(await ClientService.update("no-such-client", { firstParty: true })).toBeNull();
+      expect(
+        await ClientService.update("no-such-client", { firstParty: true }),
+      ).toBeNull();
     } finally {
       await ClientService.delete(app.clientId);
     }
@@ -505,7 +523,9 @@ describeDb("OAuth protocol characterization (CC-1280)", () => {
     try {
       const secret = await ClientService.newSecret(app.clientId);
       expect(secret).toMatch(/^[A-Za-z0-9_-]{43}$/);
-      await expect(authenticateClient(basic(secret!), undefined)).resolves.toBeTruthy();
+      await expect(
+        authenticateClient(basic(secret!), undefined),
+      ).resolves.toBeTruthy();
       await expect(
         authenticateClient(basic("an-old-secret-of-sixteen-chars"), undefined),
       ).rejects.toMatchObject({ statusCode: 401 });
@@ -591,11 +611,54 @@ describeDb("OAuth protocol characterization (CC-1280)", () => {
       }
     });
 
+    it("asks again when an app wants a scope the person never allowed it", async () => {
+      const app = await ClientService.create({
+        redirectUris: [REDIRECT_URI],
+        name: { en: `Scopes ${suffix}` },
+      });
+      try {
+        await recordGrant(app.clientId, userId, "openid");
+        const more = await decide(app.clientId, userId, {
+          scope: "openid read",
+        });
+        expect(more.redirectUrl).toBe("/consent/?x=1");
+
+        // Allowing it on the consent page records it with the rest.
+        const validated = await AuthorizationService.validateAuthorizeRequest({
+          ...base,
+          client_id: app.clientId,
+          scope: "openid read",
+        });
+        if ("redirectUrl" in validated) throw new Error("request refused");
+        await AuthorizationService.issueCode(validated, userId);
+        expect(await grantedScopes(app.clientId, userId)).toEqual([
+          "openid",
+          "read",
+        ]);
+
+        const allowed = await decide(app.clientId, userId, {
+          scope: "read",
+          prompt: "none",
+        });
+        expect(allowed.redirectUrl).toContain(`${REDIRECT_URI}?code=`);
+
+        const write = await decide(app.clientId, userId, {
+          scope: "openid read write",
+          prompt: "none",
+        });
+        expect(write.redirectUrl).toContain("error=consent_required");
+      } finally {
+        await ClientService.delete(app.clientId);
+      }
+    });
+
     it("issues a code at once for a first-party client or an existing grant", async () => {
       const firstParty = await decide(firstPartyClient.clientId, userId);
       expect(firstParty.redirectUrl).toContain(`${REDIRECT_URI}?code=`);
       expect(firstParty.redirectUrl).toContain("state=xyz");
-      expect(await hasActiveGrant(firstPartyClient.clientId, userId)).toBe(true);
+      expect(await hasActiveGrant(firstPartyClient.clientId, userId)).toBe(
+        true,
+      );
 
       const granted = await decide(publicClient.clientId, userId, {
         prompt: "none",

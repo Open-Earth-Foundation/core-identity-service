@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import AuthorizationService from "@/backend/oauth/AuthorizationService";
 import ClientService from "@/backend/oauth/ClientService";
+import { grantedScopes } from "@/backend/oauth/grants";
 import SessionService from "@/backend/SessionService";
 import { apiHandler } from "@/lib/api";
 import { CSRF_COOKIE, assertCsrf } from "@/lib/csrf";
@@ -19,19 +20,19 @@ const consentRequest = z.object({
 });
 
 /**
- * What the consent page shows: the app's name and description. Requires a
- * session (the page sends the user to log in on a 401). The redirect URI must
- * be registered, so the page only redirects to a URI that is known to be safe.
+ * What the consent page shows: the app's name and description, and the scopes
+ * the person already allowed it, so the page asks only about the new ones.
+ * Requires a session (the page sends the user to log in on a 401). The
+ * redirect URI must be registered, so the page only redirects to a URI that is
+ * known to be safe.
  */
 export const GET = apiHandler(async (req) => {
-  await SessionService.requireUser();
+  const { userId } = await SessionService.requireUser();
 
   const params = new URL(req.url).searchParams;
   const clientId = params.get("client_id") ?? "";
   const redirectUri = params.get("redirect_uri") ?? "";
-  if (
-    !(await ClientService.findClientByRedirectUri(clientId, redirectUri))
-  ) {
+  if (!(await ClientService.findClientByRedirectUri(clientId, redirectUri))) {
     throw createHttpError.BadRequest(
       "Unknown client_id or unregistered redirect_uri.",
     );
@@ -39,7 +40,11 @@ export const GET = apiHandler(async (req) => {
 
   const client = (await ClientService.get(clientId))!;
   return NextResponse.json({
-    data: { name: client.name, description: client.description },
+    data: {
+      name: client.name,
+      description: client.description,
+      granted: (await grantedScopes(clientId, userId)) ?? [],
+    },
   });
 });
 

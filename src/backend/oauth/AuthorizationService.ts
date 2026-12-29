@@ -2,7 +2,7 @@ import createHttpError from "http-errors";
 import { OAuthClient } from "@/models/OAuthClient";
 import AuthorizationCodeService from "./AuthorizationCodeService";
 import ClientService from "./ClientService";
-import { hasActiveGrant, recordGrant } from "./grants";
+import { grantCovers, recordGrant } from "./grants";
 
 export const ALLOWED_SCOPES = ["openid", "read", "write"];
 
@@ -153,10 +153,10 @@ export default class AuthorizationService {
    *   answer `login_required`.
    * - Session, but the app is in testing and the user isn't its developer:
    *   back to the app with `access_denied`.
-   * - Session, and the client is first party or the user already agreed: issue
-   *   a code.
-   * - Session, but the user has not agreed yet: show the consent page, or with
-   *   `prompt=none` answer `consent_required`.
+   * - Session, and the client is first party or the user already allowed every
+   *   scope it asks for: issue a code.
+   * - Session, but the user has not allowed all of them yet: show the consent
+   *   page, or with `prompt=none` answer `consent_required`.
    *
    * @param userId the signed-in user, or null without a session
    * @param returnTo root-relative URL of this same request, for the login page
@@ -189,7 +189,11 @@ export default class AuthorizationService {
     const refused = AuthorizationService.refuseInTesting(request, userId);
     if (refused) return refused;
 
-    const consented = await hasActiveGrant(request.client.clientId, userId);
+    const consented = await grantCovers(
+      request.client.clientId,
+      userId,
+      request.scope,
+    );
     if (request.client.firstParty || consented) {
       return AuthorizationService.issueCode(request, userId);
     }
@@ -228,9 +232,10 @@ export default class AuthorizationService {
   }
 
   /**
-   * Records the user's consent, issues a code and returns the redirect to the
-   * client. The grant row is written for first-party clients too, because
-   * refresh and introspection check that it exists.
+   * Records the user's consent to the requested scopes, issues a code and
+   * returns the redirect to the client. The grant row is written for
+   * first-party clients too, because refresh and introspection check that it
+   * exists.
    */
   public static async issueCode(
     request: AuthorizeRequest,
@@ -240,7 +245,7 @@ export default class AuthorizationService {
     const refused = AuthorizationService.refuseInTesting(request, userId);
     if (refused) return refused;
 
-    await recordGrant(request.client.clientId, userId);
+    await recordGrant(request.client.clientId, userId, request.scope);
 
     const code = await AuthorizationCodeService.issue({
       clientId: request.client.clientId,

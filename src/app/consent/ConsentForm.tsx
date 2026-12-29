@@ -4,17 +4,13 @@ import { Alert, Button } from "@open-earth-foundation/gds-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AuthCard, postJson } from "@/components/AuthCard";
+import { SCOPE_TEXT, shortScopeList } from "@/lib/scopes";
 
 type ClientInfo = {
   name: Record<string, string>;
   description: Record<string, string>;
-};
-
-/** What each scope lets the app do, in words a user can judge. */
-const SCOPE_TEXT: Record<string, string> = {
-  openid: "Know who you are: your account id, name and email address",
-  read: "View your data",
-  write: "Make changes to your data on your behalf",
+  /** The scopes the person already allowed this app. */
+  granted: string[];
 };
 
 /** Sends the browser back to the app with an OAuth error. */
@@ -68,16 +64,30 @@ export default function ConsentForm() {
       }
       const body = (await res.json()) as { data: ClientInfo };
       setClient(body.data);
-    })().catch(() => setLoadError("Could not load the request. Reload and try again."));
+    })().catch(() =>
+      setLoadError("Could not load the request. Reload and try again."),
+    );
   }, [clientId, redirectUri, incomplete, query, router]);
 
-  const scopes = scope.split(" ").filter(Boolean);
-  const appName = client?.name.en ?? Object.values(client?.name ?? {})[0] ?? "This app";
+  const scopes = [...new Set(scope.split(" ").filter(Boolean))];
+  const already = scopes.filter((item) => client?.granted.includes(item));
+  const fresh = scopes.filter((item) => !already.includes(item));
+  // Ask about what is new. With nothing new (the page opened again), ask about it all.
+  const asking = fresh.length > 0 ? fresh : scopes;
+  const more = already.length > 0 && fresh.length > 0;
+  const appName =
+    client?.name.en ?? Object.values(client?.name ?? {})[0] ?? "This app";
 
   return (
     <AuthCard
       title="Authorize app"
-      lead={client ? `${appName} wants access to your account.` : undefined}
+      lead={
+        client
+          ? more
+            ? `${appName} wants more access to your account.`
+            : `${appName} wants access to your account.`
+          : undefined
+      }
     >
       {({ csrfToken, setError, busy, setBusy }) =>
         loadError ? (
@@ -87,10 +97,15 @@ export default function ConsentForm() {
         ) : (
           <div className="auth-form">
             <ul className="auth-scopes">
-              {scopes.map((item) => (
+              {asking.map((item) => (
                 <li key={item}>{SCOPE_TEXT[item] ?? item}</li>
               ))}
             </ul>
+            {more ? (
+              <p className="auth-lead">
+                You already let it {shortScopeList(already)}.
+              </p>
+            ) : null}
             <Button
               disabled={busy || !csrfToken}
               className="auth-submit"
@@ -106,9 +121,11 @@ export default function ConsentForm() {
                   code_challenge: codeChallenge,
                   nonce: nonce ?? undefined,
                 });
-                const redirectUrl = result.data.redirectUrl as string | undefined;
+                const redirectUrl = result.data.redirectUrl as
+                  string | undefined;
                 if (!result.ok || !redirectUrl) {
-                  const err = result.data.error as { message?: string } | undefined;
+                  const err = result.data.error as
+                    { message?: string } | undefined;
                   setError(err?.message || "Could not authorize the app.");
                   setBusy(false);
                   return;
@@ -122,7 +139,9 @@ export default function ConsentForm() {
               variant="secondary"
               disabled={busy}
               className="auth-submit"
-              onClick={() => window.location.assign(deniedUrl(redirectUri, state))}
+              onClick={() =>
+                window.location.assign(deniedUrl(redirectUri, state))
+              }
             >
               Deny
             </Button>

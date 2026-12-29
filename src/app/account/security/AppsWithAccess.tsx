@@ -3,12 +3,15 @@
 import { Alert, Button, Dialog } from "@open-earth-foundation/gds-react";
 import { useEffect, useState } from "react";
 import AppMark, { appName, formatDate } from "@/components/apps/AppMark";
+import { shortScopeList } from "@/lib/scopes";
 
 type Grant = {
   clientId: string;
   name: Record<string, string>;
   logoUri: string | null;
   firstParty: boolean;
+  /** What the person allowed it. */
+  scopes: string[];
   lastUsed: string | null;
   created: string;
 };
@@ -107,6 +110,11 @@ export default function AppsWithAccess() {
                 <AppMark name={name} logoUri={grant.logoUri} />
                 <div className="account-apps__text">
                   <span className="account-apps__name">{name}</span>
+                  {grant.scopes.length > 0 ? (
+                    <span className="account-apps__meta">
+                      Can {shortScopeList(grant.scopes)}
+                    </span>
+                  ) : null}
                   <span className="account-apps__meta">
                     Since {formatDate(grant.created)}
                     {grant.lastUsed

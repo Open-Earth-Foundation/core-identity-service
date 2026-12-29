@@ -197,7 +197,7 @@ describeDb("apps developers register themselves", () => {
     // Everyone signed in to the portal, so their portal tokens are live.
     await OAuthClient.create({ clientId: PORTAL, redirectURI: REDIRECT_URI });
     for (const userId of Object.values(ids)) {
-      await recordGrant(PORTAL, userId);
+      await recordGrant(PORTAL, userId, "openid");
     }
   });
 
@@ -521,7 +521,7 @@ describeDb("apps developers register themselves", () => {
       const res = await call(meRoute, { as: ids.other });
       expect(res.status).toBe(401);
     } finally {
-      await recordGrant(PORTAL, ids.other);
+      await recordGrant(PORTAL, ids.other, "openid");
     }
   });
 
@@ -675,7 +675,7 @@ describeDb("apps developers register themselves", () => {
     // Back in testing: everyone else loses the app, as if they had revoked
     // it. The developer keeps theirs.
     for (const userId of [ids.other, ids.dev]) {
-      await recordGrant(second, userId);
+      await recordGrant(second, userId, "openid");
       await RefreshToken.create({
         tokenHash: randomBytes(32).toString("hex"),
         familyId: randomUUID(),
