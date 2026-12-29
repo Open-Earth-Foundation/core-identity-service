@@ -74,7 +74,9 @@ export default async function DeveloperAppPage({
                 reviewer={viewer.isAdmin}
               />
             )}
-            {isProtected ? null : <ReviewHistory reviews={client.reviews} />}
+            {isProtected ? null : (
+              <ReviewHistory reviews={client.reviews} testing={client.testing} />
+            )}
             {isProtected ? (
               <ProtectedPanel name={name} />
             ) : (

@@ -15,15 +15,18 @@ const DECISION: Record<ClientReviewDto["decision"], string> = {
  */
 export default function ReviewHistory({
   reviews,
+  testing,
 }: {
   reviews: ClientReviewDto[];
+  testing: boolean;
 }) {
   return (
     <Card title="Review history">
       {reviews.length === 0 ? (
         <p className="admin-muted">
-          No decisions yet. Opening the app to everyone is its review, and is
-          kept here with who decided.
+          {testing
+            ? "No decisions yet. Opening the app to everyone is its review, and is kept here with who decided."
+            : "Everyone could sign in to it before decisions were kept here."}
         </p>
       ) : (
         <ol className="admin-history">
@@ -36,7 +39,7 @@ export default function ReviewHistory({
                 {DECISION[review.decision]}
               </span>
               <span className="admin-muted">
-                {review.decidedByEmail ?? "A former account"} ·{" "}
+                {review.decidedByEmail ?? "An account that no longer exists"} ·{" "}
                 {formatDate(review.decidedAt)}
               </span>
               {review.reason ? (
