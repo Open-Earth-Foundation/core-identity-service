@@ -136,6 +136,22 @@ export async function ownClient(
 }
 
 /**
+ * An app the caller may review: their own, or any app for an admin. Anyone
+ * else's answers like an unknown one.
+ * @throws a 404 for an unknown app or someone else's.
+ */
+export async function reviewableClient(
+  caller: DeveloperCaller,
+  clientId: string,
+): Promise<ClientDto> {
+  const client = await ClientService.get(clientId);
+  if (!client || (client.ownerUserId !== caller.userId && !caller.isAdmin)) {
+    throw createHttpError.NotFound("No client with that id");
+  }
+  return client;
+}
+
+/**
  * In testing only an app's developer can sign in, so a protected app (the
  * platform's own) and one without a developer can't be put there.
  * @throws a 409 for either.

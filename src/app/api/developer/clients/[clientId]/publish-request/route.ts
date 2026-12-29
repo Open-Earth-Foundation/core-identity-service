@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import ClientService from "@/backend/oauth/ClientService";
 import { apiHandler } from "@/lib/api";
-import { ownClient, requireDeveloper } from "@/lib/developer";
+import { ownClient, requireDeveloper, reviewableClient } from "@/lib/developer";
 
 const declineRequest = z.object({
   reason: z.string().trim().min(1, "Say why, for the developer.").max(2000),
@@ -41,10 +41,7 @@ export const POST = apiHandler(async (req, ctx) => {
 export const DELETE = apiHandler(async (req, ctx) => {
   const caller = await requireDeveloper(req);
   const { clientId } = await ctx.params;
-  const client = await ClientService.get(clientId);
-  if (!client || (client.ownerUserId !== caller.userId && !caller.isAdmin)) {
-    throw createHttpError.NotFound("No client with that id");
-  }
+  const client = await reviewableClient(caller, clientId);
 
   if (client.ownerUserId === caller.userId) {
     return NextResponse.json({

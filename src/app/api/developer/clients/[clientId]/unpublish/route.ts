@@ -1,9 +1,12 @@
-import createHttpError from "http-errors";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import ClientService from "@/backend/oauth/ClientService";
 import { apiHandler } from "@/lib/api";
-import { assertCanBeInTesting, requireDeveloper } from "@/lib/developer";
+import {
+  assertCanBeInTesting,
+  requireDeveloper,
+  reviewableClient,
+} from "@/lib/developer";
 
 const backToTestingRequest = z
   .object({ reason: z.string().trim().max(2000).optional() })
@@ -18,10 +21,7 @@ const backToTestingRequest = z
 export const POST = apiHandler(async (req, ctx) => {
   const caller = await requireDeveloper(req);
   const { clientId } = await ctx.params;
-  const client = await ClientService.get(clientId);
-  if (!client || (client.ownerUserId !== caller.userId && !caller.isAdmin)) {
-    throw createHttpError.NotFound("No client with that id");
-  }
+  const client = await reviewableClient(caller, clientId);
   assertCanBeInTesting(client);
   const body = backToTestingRequest.parse(
     await req.json().catch(() => undefined),

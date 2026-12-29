@@ -3,14 +3,21 @@ import ClientService from "@/backend/oauth/ClientService";
 import { assertNotProtected } from "@/lib/admin";
 import { apiHandler } from "@/lib/api";
 import { developerUpdateClientRequest } from "@/lib/client-validation";
-import { ownClient, requireDeveloper } from "@/lib/developer";
+import {
+  ownClient,
+  requireDeveloper,
+  reviewableClient,
+} from "@/lib/developer";
 
-/** One of the caller's own apps. */
+/**
+ * One of the caller's own apps, or for an admin any app, which they may be
+ * reviewing. Changing and deleting stay with its developer here.
+ */
 export const GET = apiHandler(async (req, ctx) => {
   const caller = await requireDeveloper(req);
   const { clientId } = await ctx.params;
   return NextResponse.json(
-    { data: await ownClient(caller, clientId) },
+    { data: await reviewableClient(caller, clientId) },
     { headers: { "Cache-Control": "no-store" } },
   );
 });

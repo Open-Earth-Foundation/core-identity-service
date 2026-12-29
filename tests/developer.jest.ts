@@ -498,6 +498,16 @@ describeDb("apps developers register themselves", () => {
       reason: "Add a privacy page first.",
     });
 
+    // An admin reads the app they review, but changes it on the admin pages.
+    expect((await call(getRoute, { as: ids.admin, params })).status).toBe(200);
+    const adminChange = await call(patchRoute, {
+      as: ids.admin,
+      method: "PATCH",
+      params,
+      body: { name: { en: "Not theirs" } },
+    });
+    expect(adminChange.status).toBe(404);
+
     // The developer can't open it themselves, even after asking.
     await call(requestRoute, { as: ids.dev, method: "POST", params });
     const byDeveloper = await call(publishRoute, {
