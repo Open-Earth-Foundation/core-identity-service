@@ -1,5 +1,4 @@
 import type { Sequelize } from "sequelize";
-import { ApprovedDeveloper } from "./ApprovedDeveloper";
 import { AuthorizationCode } from "./AuthorizationCode";
 import { EmailToken } from "./EmailToken";
 import { LoginRateLimit } from "./LoginRateLimit";
@@ -7,13 +6,13 @@ import { OAuthClient } from "./OAuthClient";
 import { OAuthClientAuthz } from "./OAuthClientAuthz";
 import { OAuthClientI18N } from "./OAuthClientI18N";
 import { OAuthClientRedirectUri } from "./OAuthClientRedirectUri";
+import { OAuthClientReview } from "./OAuthClientReview";
 import { RefreshToken } from "./RefreshToken";
 import { Session } from "./Session";
 import { SigningKey } from "./SigningKey";
 import { User } from "./User";
 
 export {
-  ApprovedDeveloper,
   AuthorizationCode,
   EmailToken,
   LoginRateLimit,
@@ -21,6 +20,7 @@ export {
   OAuthClientAuthz,
   OAuthClientI18N,
   OAuthClientRedirectUri,
+  OAuthClientReview,
   RefreshToken,
   Session,
   SigningKey,
@@ -40,7 +40,7 @@ export function initModels(sequelize: Sequelize) {
   Session.initModel(sequelize);
   EmailToken.initModel(sequelize);
   LoginRateLimit.initModel(sequelize);
-  ApprovedDeveloper.initModel(sequelize);
+  OAuthClientReview.initModel(sequelize);
 
   // Deleting a client or a user removes its i18n text, grants, codes and tokens.
   // The database foreign keys do the deleting, so no onDelete is repeated here.
@@ -74,15 +74,21 @@ export function initModels(sequelize: Sequelize) {
   RefreshToken.belongsTo(OAuthClient, { as: "client", foreignKey: "clientId" });
   RefreshToken.belongsTo(User, { as: "user", foreignKey: "userId" });
 
-  // A self-registered app's developer (null for the Tech Team's apps).
+  // The app's developer: who registered it, from a portal or the admin pages.
+  // Null for apps registered before apps had owners.
   OAuthClient.belongsTo(User, { as: "owner", foreignKey: "ownerUserId" });
-  ApprovedDeveloper.belongsTo(User, { as: "user", foreignKey: "userId" });
+
+  // Who may sign in to it, decision by decision.
+  OAuthClient.hasMany(OAuthClientReview, {
+    as: "reviews",
+    foreignKey: "clientId",
+  });
+  OAuthClientReview.belongsTo(User, { as: "decider", foreignKey: "decidedBy" });
 
   Session.belongsTo(User, { as: "user", foreignKey: "userId" });
   EmailToken.belongsTo(User, { as: "user", foreignKey: "userId" });
 
   return {
-    ApprovedDeveloper,
     AuthorizationCode,
     EmailToken,
     LoginRateLimit,
@@ -90,6 +96,7 @@ export function initModels(sequelize: Sequelize) {
     OAuthClientAuthz,
     OAuthClientI18N,
     OAuthClientRedirectUri,
+    OAuthClientReview,
     RefreshToken,
     Session,
     SigningKey,

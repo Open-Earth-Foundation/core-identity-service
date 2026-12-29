@@ -7,6 +7,7 @@ import AppForm from "@/components/apps/AppForm";
 import { appName, formatDate } from "@/components/apps/AppMark";
 import ConnectCard from "@/components/apps/ConnectCard";
 import DeletePanel from "@/components/apps/DeletePanel";
+import ReviewHistory from "@/components/apps/ReviewHistory";
 import SecretPanel from "@/components/apps/SecretPanel";
 import { isProtectedClient } from "@/lib/admin";
 import { pageIssuer } from "@/lib/page-issuer";
@@ -69,9 +70,11 @@ export default async function DeveloperAppPage({
                 clientId={client.clientId}
                 testing={client.testing}
                 publishRequestedAt={client.publishRequestedAt}
-                canPublish={viewer.approved || viewer.isAdmin}
+                latestReview={client.reviews[0] ?? null}
+                reviewer={viewer.isAdmin}
               />
             )}
+            {isProtected ? null : <ReviewHistory reviews={client.reviews} />}
             {isProtected ? (
               <ProtectedPanel name={name} />
             ) : (

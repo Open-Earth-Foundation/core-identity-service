@@ -14,7 +14,7 @@ import { apiHandler } from "@/lib/api";
  */
 export const POST = apiHandler(async (req, ctx) => {
   assertSameOrigin(req);
-  await requireAdmin();
+  await requireAdmin(req);
   const { clientId } = await ctx.params;
   assertNotProtected(clientId, "given a new secret");
 

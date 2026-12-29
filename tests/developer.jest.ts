@@ -39,10 +39,9 @@ import {
 } from "@/app/api/developer/clients/[clientId]/publish-request/route";
 import SessionService from "@/backend/SessionService";
 import { DELETE as removeGrantRoute } from "@/app/api/account/grants/[clientId]/route";
-import {
-  DELETE as revokeApprovalRoute,
-  PUT as approveRoute,
-} from "@/app/api/developer/approvals/[sub]/route";
+import { OAuthClientReview } from "@/models/OAuthClientReview";
+import { POST as adminCreateRoute } from "@/app/api/admin/clients/route";
+import { PATCH as adminPatchRoute } from "@/app/api/admin/clients/[clientId]/route";
 
 const hasDbCredentials = Boolean(
   process.env.DATABASE_NAME && process.env.DATABASE_USER,
@@ -242,17 +241,16 @@ describeDb("apps developers register themselves", () => {
       sub: ids.dev,
       email: `dev-${suffix}@example.com`,
       name: "Dev One",
-      approved: false,
-      approvedAt: null,
       isAdmin: false,
     });
+    expect(me.json.data).not.toHaveProperty("approved");
   });
 
   it("takes the person's own session on OpenEarth Identity's pages, but no other site's", async () => {
     const { cookieValue } = await SessionService.create(ids.dev, "pwd");
     const me = await callWithSession(meRoute, { cookie: cookieValue });
     expect(me.status).toBe(200);
-    expect(me.json.data).toMatchObject({ sub: ids.dev, approved: false });
+    expect(me.json.data).toMatchObject({ sub: ids.dev, isAdmin: false });
 
     // A script sends no Origin and still needs the cookie.
     const script = await callWithSession(meRoute, {
@@ -416,7 +414,7 @@ describeDb("apps developers register themselves", () => {
     }
   });
 
-  it("lets a developer who isn't approved ask an admin to let everyone in", async () => {
+  it("lets a developer ask an admin to review an app, and keeps every answer", async () => {
     const made = await register(ids.dev, `Asking app ${suffix}`);
     const app = made.json.data as ClientDto;
     const params = { clientId: app.clientId };
@@ -452,21 +450,65 @@ describeDb("apps developers register themselves", () => {
     });
     expect((withdrawn.json.data as ClientDto).publishRequestedAt).toBeNull();
 
-    // An admin declines it: still in testing, no request.
+    // Nobody is asking now, so there is nothing to decline.
+    const nothingToDecline = await call(withdrawRequestRoute, {
+      as: ids.admin,
+      method: "DELETE",
+      params,
+      body: { reason: "Not yet" },
+    });
+    expect(nothingToDecline.status).toBe(409);
+
+    // An admin declines it only with a reason, which the developer sees.
     await call(requestRoute, { as: ids.dev, method: "POST", params });
+    const noReason = await call(withdrawRequestRoute, {
+      as: ids.admin,
+      method: "DELETE",
+      params,
+    });
+    expect(noReason.status).toBe(422);
+    const blankReason = await call(withdrawRequestRoute, {
+      as: ids.admin,
+      method: "DELETE",
+      params,
+      body: { reason: "   " },
+    });
+    expect(blankReason.status).toBe(422);
     const declined = await call(withdrawRequestRoute, {
       as: ids.admin,
       method: "DELETE",
       params,
+      body: { reason: "Add a privacy page first." },
     });
     expect(declined.status).toBe(200);
     expect(declined.json.data).toMatchObject({
       testing: true,
       publishRequestedAt: null,
+      reviews: [
+        {
+          decision: "declined",
+          reason: "Add a privacy page first.",
+          decidedByEmail: `admin-${suffix}@example.com`,
+        },
+      ],
+    });
+    const seen = await call(getRoute, { as: ids.dev, params });
+    expect((seen.json.data as ClientDto).reviews[0]).toMatchObject({
+      decision: "declined",
+      reason: "Add a privacy page first.",
     });
 
-    // Or opens it, which answers the request.
+    // The developer can't open it themselves, even after asking.
     await call(requestRoute, { as: ids.dev, method: "POST", params });
+    const byDeveloper = await call(publishRoute, {
+      as: ids.dev,
+      method: "POST",
+      params,
+    });
+    expect(byDeveloper.status).toBe(403);
+    expect(byDeveloper.json.error?.message).toContain("publish-request");
+
+    // An admin opens it, which answers the request and is recorded.
     const opened = await call(publishRoute, {
       as: ids.admin,
       method: "POST",
@@ -476,6 +518,13 @@ describeDb("apps developers register themselves", () => {
       testing: false,
       publishRequestedAt: null,
     });
+    expect(
+      (opened.json.data as ClientDto).reviews.map((review) => review.decision),
+    ).toEqual(["approved", "declined"]);
+
+    // Opening it again records nothing.
+    await call(publishRoute, { as: ids.admin, method: "POST", params });
+    expect(await OAuthClientReview.count({ where: params })).toBe(2);
 
     // Nothing to ask for once everyone can sign in.
     const open = await call(requestRoute, {
@@ -487,28 +536,29 @@ describeDb("apps developers register themselves", () => {
     await ClientService.delete(app.clientId);
   });
 
-  it("tells an approved developer to open the app themselves", async () => {
-    const made = await register(ids.other, `Approved app ${suffix}`);
+  it("has an admin review their own app instead of asking", async () => {
+    const made = await register(ids.admin, `Admin's app ${suffix}`);
     const app = made.json.data as ClientDto;
-    await call(approveRoute, {
-      as: ids.admin,
-      method: "PUT",
-      params: { sub: ids.other },
-    });
     try {
+      expect(app.testing).toBe(true);
       const res = await call(requestRoute, {
-        as: ids.other,
+        as: ids.admin,
         method: "POST",
         params: { clientId: app.clientId },
       });
       expect(res.status).toBe(409);
       expect(res.json.error?.message).toContain("/publish/");
-    } finally {
-      await call(revokeApprovalRoute, {
+
+      // Their own review is recorded like anyone's.
+      const opened = await call(publishRoute, {
         as: ids.admin,
-        method: "DELETE",
-        params: { sub: ids.other },
+        method: "POST",
+        params: { clientId: app.clientId },
       });
+      expect((opened.json.data as ClientDto).reviews).toMatchObject([
+        { decision: "approved", decidedByEmail: `admin-${suffix}@example.com` },
+      ]);
+    } finally {
       await ClientService.delete(app.clientId);
     }
   });
@@ -627,7 +677,7 @@ describeDb("apps developers register themselves", () => {
     expect(await owned()).toBe(MAX_CLIENTS_PER_OWNER);
   });
 
-  it("lets everyone sign in only after approval, or by an admin", async () => {
+  it("opens each app only after an admin reviews it, every time", async () => {
     const first = ((await register(ids.dev)).json.data as ClientDto).clientId;
     const refused = await call(publishRoute, {
       as: ids.dev,
@@ -636,15 +686,14 @@ describeDb("apps developers register themselves", () => {
     });
     expect(refused.status).toBe(403);
 
-    // A non-admin can't approve anyone.
-    const selfApproval = await call(approveRoute, {
-      as: ids.dev,
-      method: "PUT",
-      params: { sub: ids.dev },
+    // Someone else's app answers like an unknown one.
+    const notTheirs = await call(publishRoute, {
+      as: ids.other,
+      method: "POST",
+      params: { clientId: first },
     });
-    expect(selfApproval.status).toBe(403);
+    expect(notTheirs.status).toBe(404);
 
-    // An admin publishes it directly.
     const byAdmin = await call(publishRoute, {
       as: ids.admin,
       method: "POST",
@@ -653,24 +702,15 @@ describeDb("apps developers register themselves", () => {
     expect(byAdmin.status).toBe(200);
     expect((byAdmin.json.data as ClientDto).testing).toBe(false);
 
-    // Approved, the developer opens their next app themselves.
-    const approved = await call(approveRoute, {
-      as: ids.admin,
-      method: "PUT",
-      params: { sub: ids.dev },
-    });
-    expect(approved.json.data).toMatchObject({ sub: ids.dev, approved: true });
-    expect((await call(meRoute, { as: ids.dev })).json.data).toMatchObject({
-      approved: true,
-    });
-
+    // An opened app doesn't vouch for the developer's next one.
     const second = ((await register(ids.dev)).json.data as ClientDto).clientId;
-    const own = await call(publishRoute, {
+    const again = await call(publishRoute, {
       as: ids.dev,
       method: "POST",
       params: { clientId: second },
     });
-    expect((own.json.data as ClientDto).testing).toBe(false);
+    expect(again.status).toBe(403);
+    await ClientService.approve(second, ids.admin);
 
     // Back in testing: everyone else loses the app, as if they had revoked
     // it. The developer keeps theirs.
@@ -689,8 +729,14 @@ describeDb("apps developers register themselves", () => {
       as: ids.dev,
       method: "POST",
       params: { clientId: second },
+      body: { reason: "Fixing the sign-out" },
     });
     expect((back.json.data as ClientDto).testing).toBe(true);
+    expect((back.json.data as ClientDto).reviews[0]).toMatchObject({
+      decision: "testing",
+      reason: "Fixing the sign-out",
+      decidedByEmail: `dev-${suffix}@example.com`,
+    });
     const tokens = await RefreshToken.findAll({ where: { clientId: second } });
     for (const token of tokens) {
       expect(token.revokedAt === null).toBe(token.userId === ids.dev);
@@ -698,22 +744,97 @@ describeDb("apps developers register themselves", () => {
     expect(await hasActiveGrant(second, ids.other)).toBe(false);
     expect(await hasActiveGrant(second, ids.dev)).toBe(true);
 
-    const revoked = await call(revokeApprovalRoute, {
-      as: ids.admin,
-      method: "DELETE",
-      params: { sub: ids.dev },
+    // Opening it again takes a new review.
+    const reopen = await call(publishRoute, {
+      as: ids.dev,
+      method: "POST",
+      params: { clientId: second },
     });
-    expect(revoked.status).toBe(204);
-    expect((await call(meRoute, { as: ids.dev })).json.data).toMatchObject({
-      approved: false,
-    });
+    expect(reopen.status).toBe(403);
 
-    const unknown = await call(approveRoute, {
+    // An admin puts the other one back, without a reason.
+    const byAdminBack = await call(unpublishRoute, {
       as: ids.admin,
-      method: "PUT",
-      params: { sub: randomUUID() },
+      method: "POST",
+      params: { clientId: first },
     });
-    expect(unknown.status).toBe(404);
+    expect((byAdminBack.json.data as ClientDto).reviews[0]).toMatchObject({
+      decision: "testing",
+      reason: null,
+      decidedByEmail: `admin-${suffix}@example.com`,
+    });
+  });
+
+  it("starts an admin's app in testing too, and records every change of who can sign in", async () => {
+    const { cookieValue: adminCookie } = await SessionService.create(
+      ids.admin,
+      "pwd",
+    );
+    const { cookieValue: devCookie } = await SessionService.create(
+      ids.dev,
+      "pwd",
+    );
+    const body = {
+      name: { en: `Tech Team app ${suffix}` },
+      redirectUris: ["https://app.example.org/auth/callback"],
+    };
+
+    const notAdmin = await callWithSession(adminCreateRoute, {
+      cookie: devCookie,
+      method: "POST",
+      body,
+    });
+    expect(notAdmin.status).toBe(403);
+
+    const made = await callWithSession(adminCreateRoute, {
+      cookie: adminCookie,
+      method: "POST",
+      body,
+    });
+    expect(made.status).toBe(201);
+    const app = made.json.data as ClientDto;
+    expect(app).toMatchObject({
+      testing: true,
+      ownerUserId: ids.admin,
+      reviews: [],
+    });
+    const params = { clientId: app.clientId };
+
+    try {
+      // The admin pages' switch is the review, recorded with who decided.
+      const opened = await callWithSession(adminPatchRoute, {
+        cookie: adminCookie,
+        method: "PATCH",
+        params,
+        body: { testing: false },
+      });
+      expect((opened.json.data as ClientDto).reviews).toMatchObject([
+        { decision: "approved", decidedByEmail: `admin-${suffix}@example.com` },
+      ]);
+
+      const back = await callWithSession(adminPatchRoute, {
+        cookie: adminCookie,
+        method: "PATCH",
+        params,
+        body: { testing: true, reason: "Checking the redirect URIs" },
+      });
+      expect((back.json.data as ClientDto).testing).toBe(true);
+      expect((back.json.data as ClientDto).reviews[0]).toMatchObject({
+        decision: "testing",
+        reason: "Checking the redirect URIs",
+      });
+
+      // Changing the text alone records nothing.
+      await callWithSession(adminPatchRoute, {
+        cookie: adminCookie,
+        method: "PATCH",
+        params,
+        body: { name: { en: `Renamed ${suffix}` } },
+      });
+      expect(await OAuthClientReview.count({ where: params })).toBe(2);
+    } finally {
+      await ClientService.delete(app.clientId);
+    }
   });
 
   it("won't put a protected app, or one without a developer, in testing", async () => {
@@ -801,7 +922,7 @@ describeDb("apps developers register themselves", () => {
     expect(viaConsent.searchParams.get("error")).toBe("access_denied");
 
     // Published: anyone may go on to the consent page.
-    await ClientService.setTesting(app, false);
+    await ClientService.approve(app, ids.admin);
     expect((await decide(ids.other)).decision.redirectUrl).toMatch(
       /^\/consent\//,
     );
@@ -811,7 +932,7 @@ describeDb("apps developers register themselves", () => {
     const registered = (await register(ids.dev)).json.data as ClientDto & {
       secret: string;
     };
-    await ClientService.setTesting(registered.clientId, false);
+    await ClientService.approve(registered.clientId, ids.admin);
     const verifier = randomBytes(32).toString("base64url");
     const issue = (userId: string) =>
       AuthorizationCodeService.issue({
@@ -844,7 +965,7 @@ describeDb("apps developers register themselves", () => {
     // Issued while the app was open, redeemed after it went back to testing.
     const forOther = await issue(ids.other);
     const forDev = await issue(ids.dev);
-    await ClientService.setTesting(registered.clientId, true);
+    await ClientService.putInTesting(registered.clientId, ids.dev);
 
     const refused = await redeem(forOther);
     expect(refused.status).toBe(400);

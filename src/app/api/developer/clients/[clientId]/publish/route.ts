@@ -1,32 +1,29 @@
 import createHttpError from "http-errors";
 import { NextResponse } from "next/server";
-import DeveloperService from "@/backend/DeveloperService";
 import ClientService from "@/backend/oauth/ClientService";
 import { apiHandler } from "@/lib/api";
 import { requireDeveloper } from "@/lib/developer";
 
 /**
- * Lets everyone sign in to an app (takes it out of testing). For its developer
- * once the Tech Team has approved them, or for an admin.
+ * Lets everyone sign in to an app (takes it out of testing): the app's review.
+ * Only an admin decides, app by app, whoever registered it; the decision is
+ * recorded with who made it. Developers ask with POST …/publish-request/.
+ * Calling it for an app that is already open changes nothing.
  */
 export const POST = apiHandler(async (req, ctx) => {
   const caller = await requireDeveloper(req);
   const { clientId } = await ctx.params;
   const client = await ClientService.get(clientId);
-  const owner = client?.ownerUserId === caller.userId;
-  if (!client || (!owner && !caller.isAdmin)) {
+  if (!client || (client.ownerUserId !== caller.userId && !caller.isAdmin)) {
     throw createHttpError.NotFound("No client with that id");
   }
-  if (
-    !caller.isAdmin &&
-    !(await DeveloperService.approval(caller.userId)).approved
-  ) {
+  if (!caller.isAdmin) {
     throw createHttpError.Forbidden(
-      "Only an approved developer or an OpenEarth Identity admin can let everyone sign in.",
+      "An OpenEarth Identity admin reviews each app before everyone can sign in. Ask them: POST /api/developer/clients/{clientId}/publish-request/.",
     );
   }
 
   return NextResponse.json({
-    data: await ClientService.setTesting(clientId, false),
+    data: await ClientService.approve(clientId, caller.userId),
   });
 });

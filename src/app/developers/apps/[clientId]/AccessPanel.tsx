@@ -7,28 +7,35 @@ import {
   Card,
   Dialog,
 } from "@open-earth-foundation/gds-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import type { ClientReviewDto } from "@/backend/oauth/ClientService";
 import { apiRequest } from "@/components/apps/api";
 import { formatDate } from "@/components/apps/AppMark";
 import { clientsApi } from "@/components/apps/scope";
 
 /**
- * Who can sign in to one of your apps. In testing only you can. An approved
- * developer (or an admin) lets everyone in; anyone else asks an admin, and can
- * take the request back while it waits.
+ * Who can sign in to one of your apps. In testing only you can. When the app
+ * is ready you ask, and an OpenEarth Identity admin reviews it before
+ * everyone can sign in; you can take the request back while it waits. If they
+ * decline, their reason is here. An admin's own apps go through the same
+ * review, which they do on the admin pages.
  */
 export default function AccessPanel({
   clientId,
   testing,
   publishRequestedAt,
-  canPublish,
+  latestReview,
+  reviewer,
 }: {
   clientId: string;
   testing: boolean;
   publishRequestedAt: string | null;
-  /** An approved developer or an admin. */
-  canPublish: boolean;
+  /** The newest decision about the app, if any. */
+  latestReview: ClientReviewDto | null;
+  /** The person looking is an OpenEarth Identity admin, who reviews apps. */
+  reviewer: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -50,6 +57,11 @@ export default function AccessPanel({
     }
   }
 
+  const declined =
+    testing && !publishRequestedAt && latestReview?.decision === "declined"
+      ? latestReview
+      : null;
+
   return (
     <Card title="Who can sign in">
       <div className="admin-stack">
@@ -57,7 +69,7 @@ export default function AccessPanel({
           {!testing ? (
             <Badge kind="good">Everyone</Badge>
           ) : publishRequestedAt ? (
-            <Badge kind="info">Waiting for an admin</Badge>
+            <Badge kind="info">Waiting for review</Badge>
           ) : (
             <Badge kind="warning">Testing</Badge>
           )}
@@ -66,20 +78,34 @@ export default function AccessPanel({
           {!testing
             ? "Everyone with an OpenEarth Identity account can sign in. They are asked before the app gets their name and email."
             : publishRequestedAt
-              ? `You asked on ${formatDate(publishRequestedAt)} for everyone to be let in. Until an OpenEarth Identity admin does, only you can sign in.`
-              : canPublish
-                ? "Only you can sign in. Anyone else is sent back to the app. Let everyone in when the app is ready."
-                : "Only you can sign in. Anyone else is sent back to the app. When it is ready, ask an OpenEarth Identity admin to let everyone in."}
+              ? `You asked on ${formatDate(publishRequestedAt)} for everyone to be let in. Until an OpenEarth Identity admin reviews the app, only you can sign in.`
+              : reviewer
+                ? "Only you can sign in. Anyone else is sent back to the app. Review it and let everyone in from its page in the admin pages."
+                : "Only you can sign in. Anyone else is sent back to the app. When it is ready, ask for everyone to be let in: an OpenEarth Identity admin reviews it first."}
         </p>
+        {declined ? (
+          <Alert
+            kind="warning"
+            title={`Declined on ${formatDate(declined.decidedAt)}`}
+          >
+            {declined.reason}
+          </Alert>
+        ) : null}
         {problem ? (
           <Alert kind="critical" title="Nothing changed" role="alert">
             {problem}
           </Alert>
         ) : null}
         {testing ? (
-          canPublish ? (
-            <Button disabled={busy} onClick={() => send("POST", "publish")}>
-              Let everyone sign in
+          reviewer ? (
+            <Button
+              variant="secondary"
+              nativeButton={false}
+              render={
+                <Link href={`/admin/apps/${encodeURIComponent(clientId)}/`} />
+              }
+            >
+              Review it in the admin pages
             </Button>
           ) : publishRequestedAt ? (
             <Button
@@ -94,7 +120,7 @@ export default function AccessPanel({
               disabled={busy}
               onClick={() => send("POST", "publish-request")}
             >
-              Ask to let everyone sign in
+              {declined ? "Ask again" : "Ask to let everyone sign in"}
             </Button>
           )
         ) : (
@@ -104,7 +130,7 @@ export default function AccessPanel({
             />
             <Dialog.Popup
               title="Put the app back in testing?"
-              description="Only you will be able to sign in. Everyone else loses access, as if they had removed the app: it can no longer renew their sign-in, and they are asked for permission again if it opens later."
+              description="Only you will be able to sign in. Everyone else loses access, as if they had removed the app: it can no longer renew their sign-in, and they are asked for permission again if it opens after a new review."
               footer={
                 <>
                   <Dialog.Close

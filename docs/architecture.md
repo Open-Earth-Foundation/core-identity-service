@@ -279,9 +279,8 @@ served with a trailing slash.
 | `GET, POST /api/auth/email/verify`                                                                               | Email verification                                         | Browser                                      |                               | CC-1279          |
 | `POST /api/auth/2fa/setup`, `/verify`, `/disable`, `GET /status`                                                 | Two-factor management                                      | Browser, session                             |                               | CC-1279          |
 | `GET, POST /api/admin/clients`, `GET, PATCH, DELETE /{clientId}`, `POST /{clientId}/secret`                     | Client administration, and the admin pages at `/admin/apps` | Platform admin, same-origin for browsers     |                               | CC-1280          |
-| `PUT, DELETE /api/admin/developers/{sub}`                                                                        | Approve a developer, or take it back                       | Platform admin, same-origin for browsers     |                               |                  |
-| `GET /api/developer/me`, `GET, POST /api/developer/clients`, `GET, PATCH, DELETE /{clientId}`, `POST /{clientId}/secret`, `/publish`, `/unpublish` | A developer's own apps, registered in testing                | Bearer token from a developer portal         |                               |                  |
-| `PUT, DELETE /api/developer/approvals/{sub}`                                                                     | Approve a developer from a portal                          | Bearer token of a platform admin             |                               |                  |
+| `GET /api/developer/me`, `GET, POST /api/developer/clients`, `GET, PATCH, DELETE /{clientId}`, `POST /{clientId}/secret`, `/unpublish`, `POST, DELETE /{clientId}/publish-request` | A developer's own apps, registered in testing; asking for review | Session on these pages, or a Bearer token from a developer portal |                               |                  |
+| `POST /api/developer/clients/{clientId}/publish`                                                                 | The app's review: let everyone sign in, recorded            | Platform admin                               |                               |                  |
 | `GET /api/account/grants`, `DELETE /{clientId}`                                                                  | List and revoke the user's grants                          | Browser, session                             |                               | CC-1280          |
 | `DELETE /api/internal/users/{sub}`                                                                               | Delete an identity                                         | Service credential from the shell app        |                               | CC-1284          |
 
@@ -425,6 +424,7 @@ erDiagram
     User ||--o{ SecurityEvent : "is subject of"
     User ||--o{ EmailToken : "receives"
     OAuthClient ||--o{ OAuthClientRedirectUri : "allows"
+    OAuthClient ||--o{ OAuthClientReview : "is reviewed in"
 
     Session {
         string session_hash PK "SHA-256 of the cookie value"
@@ -457,6 +457,15 @@ erDiagram
         string client_id PK, FK
         string redirect_uri PK
     }
+
+    OAuthClientReview {
+        uuid review_id PK
+        string client_id FK "cascade on delete"
+        string decision "approved, declined or testing"
+        text reason "nullable, required to decline"
+        uuid decided_by FK "nullable, set null on delete"
+        timestamptz decided_at
+    }
 ```
 
 Columns to add to existing tables:
@@ -471,7 +480,7 @@ Columns to add to existing tables:
 | `OAuthClient`       | `logo_uri`                                         | The sign-in pages show the logo and name of the app that asked (RFC 7591 `logo_uri`).    | –        |
 | `OAuthClient`       | `owner_user_id uuid`, `testing boolean`            | Developers register their own apps; in testing only the owner can sign in.                | –        |
 
-New table `ApprovedDeveloper` (`user_id` primary key, `approved_by`, `approved_at`): developers whose apps may be opened to everyone without an admin.
+New table `OAuthClientReview` (`review_id`, `client_id`, `decision` approved, declined or testing, `reason`, `decided_by`, `decided_at`): every decision about who may sign in to an app. Each app opens only through an admin's recorded decision; nobody, however many of their apps are open, opens one without review.
 
 ### 5.3 Data classification and protection
 

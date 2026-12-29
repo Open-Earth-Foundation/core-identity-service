@@ -1,5 +1,4 @@
 import { redirect } from "next/navigation";
-import DeveloperService from "@/backend/DeveloperService";
 import SessionService from "@/backend/SessionService";
 import type { FrameViewer } from "@/components/AccountFrame";
 import { isAdminUser } from "@/lib/admin";
@@ -11,8 +10,6 @@ export interface DeveloperViewer {
   isAdmin: boolean;
   /** Apps can be registered only with a verified email. */
   verified: boolean;
-  /** An approved developer lets everyone sign in to their apps themselves. */
-  approved: boolean;
 }
 
 /**
@@ -27,13 +24,11 @@ export async function developerPage(
   if (!session) redirect(signIn);
   const user = await User.findByPk(session.userId);
   if (!user) redirect(signIn);
-  const { approved } = await DeveloperService.approval(user.userId);
   return {
     userId: user.userId,
     email: user.email ?? "",
     isAdmin: isAdminUser(user),
     verified: Boolean(user.email && user.emailVerifiedAt),
-    approved,
   };
 }
 

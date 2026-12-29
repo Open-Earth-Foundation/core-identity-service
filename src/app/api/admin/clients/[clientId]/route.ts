@@ -11,8 +11,8 @@ import { updateClientRequest } from "@/lib/client-validation";
 import { assertCanBeInTesting } from "@/lib/developer";
 
 /** One client. Admin only. */
-export const GET = apiHandler(async (_req, ctx) => {
-  await requireAdmin();
+export const GET = apiHandler(async (req, ctx) => {
+  await requireAdmin(req);
   const { clientId } = await ctx.params;
 
   const client = await ClientService.get(clientId);
@@ -22,22 +22,28 @@ export const GET = apiHandler(async (_req, ctx) => {
 
 /**
  * Changes a client's text, logo, redirect URIs, consent setting or test mode.
- * Admin only. In testing only the app's developer can sign in, so a protected
- * app or one without a developer can't be put there.
+ * Admin only. Opening an app to everyone (`testing: false`) is its review, and
+ * putting it back in testing is recorded too, with `reason` when given. In
+ * testing only the app's developer can sign in, so a protected app or one
+ * without a developer can't be put there.
  */
 export const PATCH = apiHandler(async (req, ctx) => {
   assertSameOrigin(req);
-  await requireAdmin();
+  const admin = await requireAdmin(req);
   const { clientId } = await ctx.params;
-  const { testing, ...change } = updateClientRequest.parse(await req.json());
+  const { testing, reason, ...change } = updateClientRequest.parse(
+    await req.json(),
+  );
 
   const current = await ClientService.get(clientId);
   if (!current) throw createHttpError.NotFound("No client with that id");
   if (testing === true) assertCanBeInTesting(current);
 
   let client = await ClientService.update(clientId, change);
-  if (testing !== undefined && testing !== current.testing) {
-    client = await ClientService.setTesting(clientId, testing);
+  if (testing === false) {
+    client = await ClientService.approve(clientId, admin.userId);
+  } else if (testing === true) {
+    client = await ClientService.putInTesting(clientId, admin.userId, reason);
   }
   return NextResponse.json({ data: client });
 });
@@ -48,7 +54,7 @@ export const PATCH = apiHandler(async (req, ctx) => {
  */
 export const DELETE = apiHandler(async (req, ctx) => {
   assertSameOrigin(req);
-  await requireAdmin();
+  await requireAdmin(req);
   const { clientId } = await ctx.params;
   assertNotProtected(clientId, "deleted");
 

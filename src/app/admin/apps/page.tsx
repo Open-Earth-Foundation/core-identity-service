@@ -64,8 +64,8 @@ export default async function AppsPage({
           kind="info"
           title={
             waiting.length === 1
-              ? "1 app is waiting for you to let everyone sign in"
-              : `${waiting.length} apps are waiting for you to let everyone sign in`
+              ? "1 app is waiting for review"
+              : `${waiting.length} apps are waiting for review`
           }
         >
           <ul className="admin-waiting">
@@ -134,7 +134,7 @@ export default async function AppsPage({
                               <Badge kind="info">Protected</Badge>
                             ) : null}
                             {app.testing && app.publishRequestedAt ? (
-                              <Badge kind="info">Waiting for you</Badge>
+                              <Badge kind="info">Waiting for review</Badge>
                             ) : app.testing ? (
                               <Badge kind="warning">Testing</Badge>
                             ) : null}

@@ -1,15 +1,19 @@
 import createHttpError from "http-errors";
 import { NextResponse } from "next/server";
-import DeveloperService from "@/backend/DeveloperService";
+import { z } from "zod";
 import ClientService from "@/backend/oauth/ClientService";
 import { apiHandler } from "@/lib/api";
 import { ownClient, requireDeveloper } from "@/lib/developer";
 
+const declineRequest = z.object({
+  reason: z.string().trim().min(1, "Say why, for the developer.").max(2000),
+});
+
 /**
- * Asks an admin to let everyone sign in to one of the caller's apps. For a
- * developer who isn't approved yet: an approved one lets everyone in
- * themselves (POST …/publish/). The admin pages show the request; asking again
- * keeps the first date.
+ * Asks an admin to let everyone sign in to one of the caller's apps: the app
+ * goes to review. Every app does, whoever registered it; an admin decides with
+ * POST …/publish/, or declines with DELETE. The admin pages show the request;
+ * asking again keeps the first date.
  */
 export const POST = apiHandler(async (req, ctx) => {
   const caller = await requireDeveloper(req);
@@ -18,12 +22,9 @@ export const POST = apiHandler(async (req, ctx) => {
   if (!client.testing) {
     throw createHttpError.Conflict("Everyone can already sign in to this app.");
   }
-  if (
-    caller.isAdmin ||
-    (await DeveloperService.approval(caller.userId)).approved
-  ) {
+  if (caller.isAdmin) {
     throw createHttpError.Conflict(
-      "You can let everyone sign in yourself: POST /api/developer/clients/{clientId}/publish/.",
+      "You review apps yourself: POST /api/developer/clients/{clientId}/publish/.",
     );
   }
 
@@ -33,7 +34,8 @@ export const POST = apiHandler(async (req, ctx) => {
 });
 
 /**
- * Withdraws the request (its developer) or declines it (an admin). The app
+ * Its developer takes the request back, or an admin declines it, saying why
+ * in `reason`: the developer sees it, and the decision is recorded. The app
  * stays in testing.
  */
 export const DELETE = apiHandler(async (req, ctx) => {
@@ -44,7 +46,13 @@ export const DELETE = apiHandler(async (req, ctx) => {
     throw createHttpError.NotFound("No client with that id");
   }
 
+  if (client.ownerUserId === caller.userId) {
+    return NextResponse.json({
+      data: await ClientService.setPublishRequest(clientId, false),
+    });
+  }
+  const { reason } = declineRequest.parse(await req.json().catch(() => ({})));
   return NextResponse.json({
-    data: await ClientService.setPublishRequest(clientId, false),
+    data: await ClientService.decline(clientId, caller.userId, reason),
   });
 });

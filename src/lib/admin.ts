@@ -1,5 +1,7 @@
 import createHttpError from "http-errors";
-import SessionService from "@/backend/SessionService";
+import SessionService, { SESSION_COOKIE } from "@/backend/SessionService";
+import { requestCookie } from "@/lib/request-cookie";
+import { User } from "@/models/User";
 
 /**
  * Requires a signed-in platform admin.
@@ -9,10 +11,17 @@ import SessionService from "@/backend/SessionService";
  * `@` (`@example.org`). The address must be verified, so nobody gains admin
  * rights by registering an admin's address first.
  *
+ * Pass the request from an API route, which reads the session cookie from it;
+ * pages leave it out and read the cookie Next has for them.
+ *
  * @throws a 401 without a session and a 403 for a non-admin.
  */
-export async function requireAdmin(): Promise<{ userId: string; email: string }> {
-  const { user } = await SessionService.requireUser();
+export async function requireAdmin(
+  req?: Request,
+): Promise<{ userId: string; email: string }> {
+  const user = req
+    ? await sessionUserFrom(req)
+    : (await SessionService.requireUser()).user;
   if (!isAdminUser(user)) {
     throw createHttpError.Forbidden("Admin access required.");
   }
@@ -78,4 +87,14 @@ export function assertSameOrigin(req: Request): void {
   if (!own.includes(origin)) {
     throw createHttpError.Forbidden("Cross-site request refused.");
   }
+}
+
+/** The person a request's session cookie belongs to. @throws a 401. */
+async function sessionUserFrom(req: Request): Promise<User> {
+  const session = await SessionService.resolve(
+    requestCookie(req, SESSION_COOKIE),
+  );
+  const user = session ? await User.findByPk(session.userId) : null;
+  if (!user) throw createHttpError.Unauthorized("Not signed in");
+  return user;
 }

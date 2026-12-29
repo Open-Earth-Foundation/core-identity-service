@@ -1,7 +1,6 @@
 import { Alert } from "@/components/gds";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import DeveloperService from "@/backend/DeveloperService";
 import ClientService from "@/backend/oauth/ClientService";
 import { isProtectedClient } from "@/lib/admin";
 import { pageIssuer } from "@/lib/page-issuer";
@@ -15,8 +14,8 @@ import AppForm from "@/components/apps/AppForm";
 import { appName, formatDate } from "@/components/apps/AppMark";
 import ConnectCard from "@/components/apps/ConnectCard";
 import DeletePanel from "@/components/apps/DeletePanel";
+import ReviewHistory from "@/components/apps/ReviewHistory";
 import SecretPanel from "@/components/apps/SecretPanel";
-import DeveloperPanel from "./DeveloperPanel";
 import ProtectedPanel from "./ProtectedPanel";
 import TestModePanel from "./TestModePanel";
 
@@ -42,9 +41,6 @@ export default async function AppPage({
   const { created } = await searchParams;
   const name = appName(client.name);
   const isProtected = isProtectedClient(client.clientId);
-  const approval = client.ownerUserId
-    ? await DeveloperService.approval(client.ownerUserId)
-    : null;
   const issuer = await pageIssuer();
 
   return (
@@ -56,8 +52,9 @@ export default async function AppPage({
       />
       {created ? (
         <Alert kind="good" title={`${name} is registered`} role="status">
-          People can sign in to it now. Give the app its client ID and the
-          details under “Connect the app”.
+          It is in testing, so only you can sign in. Give the app its client ID
+          and the details under “Connect the app”. When it is ready, review it
+          and let everyone sign in under “Who can sign in”.
         </Alert>
       ) : null}
       <AppForm
@@ -71,14 +68,6 @@ export default async function AppPage({
               confidential={client.confidential}
               redirectUris={client.redirectUris}
             />
-            {client.ownerUserId && approval ? (
-              <DeveloperPanel
-                sub={client.ownerUserId}
-                email={client.ownerEmail}
-                approved={approval.approved}
-                approvedAt={approval.approvedAt}
-              />
-            ) : null}
             {client.ownerUserId && !isProtected ? (
               <TestModePanel
                 clientId={client.clientId}
@@ -87,6 +76,7 @@ export default async function AppPage({
                 publishRequestedAt={client.publishRequestedAt}
               />
             ) : null}
+            {isProtected ? null : <ReviewHistory reviews={client.reviews} />}
             {isProtected ? (
               <ProtectedPanel name={name} />
             ) : (

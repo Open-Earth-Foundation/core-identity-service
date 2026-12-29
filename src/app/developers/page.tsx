@@ -229,11 +229,12 @@ const person = tokens.claims(); // sub, email, name, amr
               </dd>
               <dt>Letting everyone sign in</dt>
               <dd>
-                An approved developer lets everyone in from the app&apos;s page.
-                Otherwise, ask from the same page and an OpenEarth Identity
-                admin answers. Putting an app back in testing signs everyone
-                else out of it: their refresh tokens stop working, and they are
-                asked for permission again if it opens later.
+                Ask from the app&apos;s page. An OpenEarth Identity admin
+                reviews each app before everyone can sign in, every app and
+                every time; if they decline, their reason is on the same page.
+                Putting an app back in testing signs everyone else out of it:
+                their refresh tokens stop working, and they are asked for
+                permission again if it opens later.
               </dd>
               <dt>Permission</dt>
               <dd>
@@ -680,7 +681,8 @@ Location: ${CALLBACK}?code=SplxlOBeZQQYbYS6WxSbIA&state=af0ifjsldkj`}
               </thead>
               <tbody>
                 <Row name="GET /api/developer/me/">
-                  The person, and whether they are an approved developer
+                  The person, and whether they review apps (<code>isAdmin</code>
+                  )
                 </Row>
                 <Row name="GET /api/developer/clients/">Their apps</Row>
                 <Row name="POST /api/developer/clients/">
@@ -694,11 +696,15 @@ Location: ${CALLBACK}?code=SplxlOBeZQQYbYS6WxSbIA&state=af0ifjsldkj`}
                   A new secret, shown once. The old one stops working.
                 </Row>
                 <Row name="POST …/{clientId}/publish/">
-                  Lets everyone sign in (approved developers and admins)
+                  Lets everyone sign in: the app&apos;s review. Admins only; a
+                  developer gets <code>403</code> and asks instead.
                 </Row>
-                <Row name="POST …/{clientId}/unpublish/">Back to testing</Row>
+                <Row name="POST …/{clientId}/unpublish/">
+                  Back to testing. Optional <code>reason</code>.
+                </Row>
                 <Row name="POST, DELETE …/{clientId}/publish-request/">
-                  Asks an admin to let everyone sign in, or takes it back
+                  Asks an admin to review the app, or takes it back. An admin
+                  declines with <code>DELETE</code> and a <code>reason</code>.
                 </Row>
               </tbody>
             </table>

@@ -108,14 +108,13 @@ Login is rate-limited to **5 attempts per email per 15 minutes** via
 | `/developers/apps/` | A signed-in person's own apps: register one, connect it, a new secret, ask to let everyone sign in, delete |
 | `/api/admin/clients/`, `/api/admin/clients/{clientId}/` | Client administration (admin only): list, register, change, delete |
 | `/api/admin/clients/{clientId}/secret/` | Give a client a new secret, returned once (admin only) |
-| `/api/admin/developers/{sub}/` | Approve a developer, or take the approval back (admin only, `PUT`, `DELETE`) |
-| `/admin/apps/` | Admin pages for the same: register an app, its name, logo and redirect URIs, a new secret, who registered it and whether it is in testing |
-| `/api/developer/me/` | The caller, and whether they are an approved developer (session on these pages, or a Bearer token from a developer portal) |
+| `/admin/apps/` | Admin pages for the same: register an app, its name, logo and redirect URIs, a new secret, who registered it, whether it is in testing, and its review: let everyone sign in, decline a request with a reason, back to testing, and the history of those decisions |
+| `/api/developer/me/` | The caller, and whether they review apps (session on these pages, or a Bearer token from a developer portal) |
 | `/api/developer/clients/`, `/api/developer/clients/{clientId}/` | A developer's own apps: list, register (in testing, with a secret shown once), change, delete |
 | `/api/developer/clients/{clientId}/secret/` | A new secret for one of the developer's apps, returned once |
-| `/api/developer/clients/{clientId}/publish/`, `/unpublish/` | Let everyone sign in, or back to testing (approved developer or admin; admin or owner) |
-| `/api/developer/clients/{clientId}/publish-request/` | A developer who isn't approved yet asks an admin to let everyone sign in (`POST`); withdrawn by them or declined by an admin (`DELETE`) |
-| `/api/developer/approvals/{sub}/` | Approve a developer or take it back, from a portal (admin only, `PUT`, `DELETE`) |
+| `/api/developer/clients/{clientId}/publish/` | Let everyone sign in: the app's review (admin only, recorded) |
+| `/api/developer/clients/{clientId}/unpublish/` | Back to testing, with an optional `reason` (owner or admin, recorded) |
+| `/api/developer/clients/{clientId}/publish-request/` | The developer asks an admin to review the app (`POST`); withdrawn by them, or declined by an admin with a `reason` the developer sees (`DELETE`) |
 | `/api/account/grants/`, `/api/account/grants/{clientId}/` | List and revoke the user's grants |
 
 The admin pages and API are for the addresses in `IDENTITY_ADMIN_EMAILS`.
@@ -133,9 +132,13 @@ access token that this server issued to one of the clients in
 `IDENTITY_DEVELOPER_PORTALS`; a request with a bad token never falls back to the
 cookie. The person needs a verified email. A new app is in testing, so only its
 developer can sign in (anyone else is sent back with `access_denied`), until an
-approved developer or an admin publishes it. A developer who isn't approved yet
-asks for that from the app's page, and the admin pages show the request. Such
-an app is never trusted: people are asked first. A developer may register up to
+admin reviews it and lets everyone in. That holds for every app, whoever
+registered it and however many of their apps are already open: an app the
+admin pages register starts in testing too, owned by that admin. The developer
+asks from the app's page, and the admin pages show the request. An admin who
+declines says why, and the developer sees it. Each decision (opened, declined,
+back to testing) is kept in `OAuthClientReview` with who made it, and both
+sides see the history. Such an app is never trusted: people are asked first. A developer may register up to
 10 apps. Putting an app back in testing takes it
 away from everyone else, as if each of them had removed it: their refresh tokens
 are revoked and their grants deleted, so introspection reports their access
@@ -186,7 +189,7 @@ The values are not committed. For local development any values work.
 
 Tables: `User` (credentials and 2FA only), `Session`, `EmailToken`,
 `LoginRateLimit`, `OAuthClient`, `OAuthClientI18N`, `OAuthClientRedirectUri`, `OAuthClientAuthz`,
-`AuthorizationCode`, `RefreshToken`, `SigningKey`, `ApprovedDeveloper`.
+`OAuthClientReview`, `AuthorizationCode`, `RefreshToken`, `SigningKey`.
 Authorization codes, refresh tokens, and session/email tokens are stored as
 SHA-256 hashes. The private signing key is never stored in the database.
 `SigningKey` holds only the public half for the JWKS. TOTP secrets are sealed

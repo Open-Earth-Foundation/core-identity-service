@@ -75,8 +75,10 @@ export const updateClientRequest = z.object({
   description: langMap(2000).optional(),
   firstParty: z.boolean().optional(),
   logoUri: logoUri.nullable().optional(),
-  // In testing, only the app's developer can sign in.
+  // In testing, only the app's developer can sign in. Opening it is its review.
   testing: z.boolean().optional(),
+  // Why it goes back to testing, kept with the decision.
+  reason: z.string().trim().max(2000).optional(),
 });
 
 /**

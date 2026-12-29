@@ -79,10 +79,8 @@ export default async function YourAppsPage({
 
       <p className="admin-muted">
         {viewer.isAdmin
-          ? "You're an OpenEarth Identity admin: you let everyone sign in to your apps yourself."
-          : viewer.approved
-            ? "You're an approved developer: you let everyone sign in to your apps yourself."
-            : "When an app is ready, ask from its page for everyone to be let in. An OpenEarth Identity admin answers."}
+          ? "You're an OpenEarth Identity admin: you review apps, your own included, before everyone can sign in."
+          : "When an app is ready, ask from its page for everyone to be let in. An OpenEarth Identity admin reviews each app first, every time."}
       </p>
 
       {apps.length === 0 ? (
