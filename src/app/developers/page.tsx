@@ -563,6 +563,15 @@ Location: ${CALLBACK}?code=SplxlOBeZQQYbYS6WxSbIA&state=af0ifjsldkj`}
               A token that isn&apos;t good gets{" "}
               <code>{`{ "active": false }`}</code> and nothing else.
             </p>
+            <p>
+              <strong>Check whose token it is, too.</strong> Every access token
+              has the same <code>aud</code> today, the issuer, so a token
+              OpenEarth Identity issued to another app passes the checks above.
+              Take only tokens whose <code>client_id</code> is your own
+              app&apos;s, or one of the apps you choose to trust. An audience
+              per API, which would make this check part of <code>aud</code>, is
+              planned.
+            </p>
           </Section>
 
           <Section id="errors" title="Errors">
