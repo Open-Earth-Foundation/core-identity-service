@@ -487,13 +487,22 @@ Location: ${CALLBACK}?code=SplxlOBeZQQYbYS6WxSbIA&state=af0ifjsldkj`}
               label="Request"
               code={`GET ${issuer}/oauth/end-session/
   ?client_id=YOUR_CLIENT_ID
-  &post_logout_redirect_uri=${encodeURIComponent(`${APP}/`)}`}
+  &id_token_hint=THE_ID_TOKEN_YOU_GOT_AT_SIGN_IN
+  &post_logout_redirect_uri=${encodeURIComponent(`${APP}/`)}
+  &state=OPTIONAL`}
             />
             <p>
+              Send the ID token you got when the person signed in as{" "}
+              <code>id_token_hint</code>, even if it has expired: it shows the
+              request comes from your app, for that person. Without it, anyone
+              could link to this address, so OpenEarth Identity asks the person
+              whether they want to sign out before it does.
+            </p>
+            <p>
               The person comes back to <code>post_logout_redirect_uri</code>{" "}
-              only if it is one of your app&apos;s redirect URIs, exactly;
-              otherwise they land on the OpenEarth Identity sign-in page.{" "}
-              <code>id_token_hint</code> is accepted, not needed.
+              only if it is one of your app&apos;s redirect URIs, exactly, with
+              your <code>state</code>; otherwise they land on the OpenEarth
+              Identity sign-in page.
             </p>
             <p>
               To end a sign-in from your server, revoke its refresh token. It

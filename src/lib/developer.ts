@@ -2,6 +2,7 @@ import createHttpError from "http-errors";
 import ClientService, { type ClientDto } from "@/backend/oauth/ClientService";
 import { hasActiveGrant } from "@/backend/oauth/grants";
 import SessionService, { SESSION_COOKIE } from "@/backend/SessionService";
+import { requestCookie } from "@/lib/request-cookie";
 import { assertSameOrigin, isAdminUser, isProtectedClient } from "@/lib/admin";
 import { getOAuthAudience, getOAuthIssuer } from "@/lib/oauth-config";
 import { verifyAccessToken } from "@/lib/oauth-signing";
@@ -79,15 +80,6 @@ async function sessionUser(req: Request): Promise<User> {
     );
   }
   return user;
-}
-
-/** One cookie from the request's Cookie header. */
-function requestCookie(req: Request, name: string): string | undefined {
-  for (const part of (req.headers.get("cookie") ?? "").split(";")) {
-    const [key, ...value] = part.trim().split("=");
-    if (key === name) return decodeURIComponent(value.join("="));
-  }
-  return undefined;
 }
 
 /** The person a developer portal's access token was issued for. */
