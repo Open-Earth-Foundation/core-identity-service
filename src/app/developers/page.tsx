@@ -209,7 +209,10 @@ const person = tokens.claims(); // sub, email, name, amr
               <dd>
                 The addresses OpenEarth Identity may send people back to, up to
                 20. They must match what your app sends, character for
-                character, and can&apos;t carry a <code>#fragment</code>.
+                character, and can&apos;t carry a <code>#fragment</code>. Each
+                is an <code>https</code> address; plain <code>http</code> works
+                only on your own machine (<code>localhost</code>,{" "}
+                <code>127.0.0.1</code> or <code>[::1]</code>) while you develop.
                 Register the address you send people to after they sign out too,
                 such as your home page.
               </dd>

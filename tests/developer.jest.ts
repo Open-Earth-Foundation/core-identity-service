@@ -297,6 +297,51 @@ describeDb("apps developers register themselves", () => {
     expect(await hasActiveGrant(PORTAL, ids.dev)).toBe(true);
   });
 
+  it("takes https redirect URIs, and plain http only on this machine", async () => {
+    const tryUris = (redirectUris: string[]) =>
+      call(createRoute, {
+        as: ids.other,
+        method: "POST",
+        body: { name: { en: `URI check ${suffix}` }, redirectUris },
+      });
+
+    for (const unsafe of [
+      "http://tree-tracker.example/auth/callback",
+      "http://localhost.evil.example/auth/callback",
+      "https://user:secret@tree-tracker.example/auth/callback",
+      "ftp://tree-tracker.example/auth/callback",
+      "https://tree-tracker.example/auth/callback#top",
+    ]) {
+      const refused = await tryUris([unsafe]);
+      expect({ unsafe, status: refused.status }).toEqual({ unsafe, status: 422 });
+    }
+
+    const accepted = await tryUris([
+      "https://tree-tracker.example/auth/callback",
+      "http://localhost:3104/auth/callback",
+      "http://127.0.0.1:3104/auth/callback",
+      "http://[::1]:3104/auth/callback",
+    ]);
+    expect(accepted.status).toBe(201);
+    const app = accepted.json.data as ClientDto;
+
+    const changedToUnsafe = await call(patchRoute, {
+      as: ids.other,
+      method: "PATCH",
+      params: { clientId: app.clientId },
+      body: { redirectUris: ["http://tree-tracker.example/auth/callback"] },
+    });
+    expect(changedToUnsafe.status).toBe(422);
+
+    // Later tests expect this developer to have no apps.
+    const removed = await call(deleteRoute, {
+      as: ids.other,
+      method: "DELETE",
+      params: { clientId: app.clientId },
+    });
+    expect(removed.status).toBe(204);
+  });
+
   it("never falls back to the session when a portal's token is bad", async () => {
     const { cookieValue } = await SessionService.create(ids.dev, "pwd");
     try {

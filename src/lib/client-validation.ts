@@ -4,14 +4,43 @@ import { z } from "zod";
 export const langMap = (maxLength: number) =>
   z.record(z.string().length(2), z.string().max(maxLength));
 
-/** A redirect URI may not carry a fragment (RFC 6749 section 3.1.2). */
+/** The host names of this machine, where plain http is allowed for development. */
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/**
+ * An https address, or http on this machine (localhost, 127.0.0.1 or [::1])
+ * for development, as RFC 9700 section 2.6 and RFC 8252 section 8.3 ask. No
+ * user name or password in it.
+ */
+export function isSecureWebUrl(value: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  if (url.username || url.password) return false;
+  return (
+    url.protocol === "https:" ||
+    (url.protocol === "http:" && LOOPBACK_HOSTS.has(url.hostname))
+  );
+}
+
+/**
+ * Where the identity service sends a person back with a sign-in code. Compared
+ * exactly, so no wildcards, and no fragment (RFC 6749 section 3.1.2).
+ */
 export const redirectUris = z
   .array(
     z
       .string()
       .url()
       .max(2048)
-      .refine((uri) => !uri.includes("#"), "No fragment allowed"),
+      .refine((uri) => !uri.includes("#"), "No fragment allowed")
+      .refine(
+        isSecureWebUrl,
+        "Use an https address. Plain http is only for localhost, 127.0.0.1 or [::1].",
+      ),
   )
   .min(1)
   .max(20);
@@ -21,12 +50,7 @@ export const logoUri = z
   .string()
   .url()
   .max(2048)
-  .refine(
-    (uri) =>
-      /^https:\/\//.test(uri) ||
-      /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(uri),
-    "Use an https address",
-  );
+  .refine(isSecureWebUrl, "Use an https address");
 
 /** POST /api/admin/clients/ */
 export const newClientRequest = z.object({
