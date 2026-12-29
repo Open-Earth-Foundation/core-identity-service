@@ -31,9 +31,21 @@ matters because `trailingSlash` is on, to match CityCatalyst.
 ### Design system (GDS)
 
 Auth UI uses the [GDS design system](https://open-earth-foundation.github.io/gds-ds/?path=/story/overview--welcome)
-(`@oef/gds-tokens`, `@oef/gds-react`). Packages are not on a registry yet, so
-built `v0.1.0` artifacts are vendored under `vendor/@oef/` (see
-`vendor/README.md`). Swap to GitHub Packages when they publish.
+1.0 (`@open-earth-foundation/gds-tokens`, `@open-earth-foundation/gds-react`), laid
+out like CityCatalyst's pages in the Digital Service's blue: a blue bar with the
+app the person will return to (or OpenEarth Identity's swirl and name on its own
+pages), the form in one narrow column on white with a blue button, and "Secured by
+OpenEarth Identity" under it, so the OpenEarth mark is on the page once. The admin
+has the same bar and its pages in one centred column. A page takes an app's name
+and logo only from its own query: a `returnTo` back to `/oauth/authorize/` (or the
+consent page's `client_id`) for a registered app and one of its registered return
+addresses. So opening OpenEarth Identity directly shows its own name, and a page
+never names an app it will not send the person back to. Like Google's accounts page, there is no home page of its own: `/` sends people to sign in, or to their account once they are signed in. The 1.0.0 packages are on GitHub Packages, which
+needs a token even to read, so their published tarballs are vendored under
+`vendor/@open-earth-foundation/` and this public repo builds without one (see
+`vendor/README.md`).
+Screenshots of the pages, from the local Digital Service demo, are in
+`docs/screenshots/`.
 
 ### Auth locally (CC-1279)
 
@@ -92,8 +104,47 @@ Login is rate-limited to **5 attempts per email per 15 minutes** via
 | `/oauth/userinfo/` | Profile claims (Bearer token) |
 | `/oauth/end-session/` | RP-initiated logout (clears `op_session`) |
 | `/consent/` | Consent page for clients that are not first party |
-| `/api/admin/clients/`, `/api/admin/clients/{clientId}/` | Client administration (admin only) |
+| `/developers/` | Developer docs: how to connect an app, the endpoints, tokens and claims, errors (public) |
+| `/developers/apps/` | A signed-in person's own apps: register one, connect it, a new secret, ask to let everyone sign in, delete |
+| `/api/admin/clients/`, `/api/admin/clients/{clientId}/` | Client administration (admin only): list, register, change, delete |
+| `/api/admin/clients/{clientId}/secret/` | Give a client a new secret, returned once (admin only) |
+| `/admin/apps/` | Admin pages for the same: register an app, its name, logo and redirect URIs, a new secret, who registered it, whether it is in testing, and its review: let everyone sign in, decline a request with a reason, back to testing, and the history of those decisions |
+| `/api/developer/me/` | The caller, and whether they review apps (session on these pages, or a Bearer token from a developer portal) |
+| `/api/developer/clients/`, `/api/developer/clients/{clientId}/` | A developer's own apps: list, register (in testing, with a secret shown once), change, delete |
+| `/api/developer/clients/{clientId}/secret/` | A new secret for one of the developer's apps, returned once |
+| `/api/developer/clients/{clientId}/publish/` | Let everyone sign in: the app's review (admin only, recorded) |
+| `/api/developer/clients/{clientId}/unpublish/` | Back to testing, with an optional `reason` (owner or admin, recorded) |
+| `/api/developer/clients/{clientId}/publish-request/` | The developer asks an admin to review the app (`POST`); withdrawn by them, or declined by an admin with a `reason` the developer sees (`DELETE`) |
 | `/api/account/grants/`, `/api/account/grants/{clientId}/` | List and revoke the user's grants |
+
+The admin pages and API are for the addresses in `IDENTITY_ADMIN_EMAILS`.
+Changes sent from a browser must come from this server's own pages: a request
+whose `Origin` is another site's gets a 403. A secret is made by the server
+(`generateSecret`, or the secret endpoint), shown once and stored as a hash.
+An app listed in `IDENTITY_PROTECTED_CLIENTS` can't be deleted or given a new
+secret (409), so nobody breaks the platform's own sign-in by mistake.
+
+Developers register their own apps, either on this server's own developer
+pages (`/developers/apps/`) or from a developer portal such as Digital Service.
+The `/api/developer/` routes take the person's session on these pages (a change
+sent from another site's page gets a 403, as on the admin API), or a Bearer
+access token that this server issued to one of the clients in
+`IDENTITY_DEVELOPER_PORTALS`; a request with a bad token never falls back to the
+cookie. The person needs a verified email. A new app is in testing, so only its
+developer can sign in (anyone else is sent back with `access_denied`), until an
+admin reviews it and lets everyone in. That holds for every app, whoever
+registered it and however many of their apps are already open: an app the
+admin pages register starts in testing too, owned by that admin. The developer
+asks from the app's page, and the admin pages show the request. An admin who
+declines says why, and the developer sees it. Each decision (opened, declined,
+back to testing) is kept in `OAuthClientReview` with who made it, and both
+sides see the history. Such an app is never trusted: people are asked first. A developer may register up to
+10 apps. Putting an app back in testing takes it
+away from everyone else, as if each of them had removed it: their refresh tokens
+are revoked and their grants deleted, so introspection reports their access
+tokens inactive and they are asked for consent again if it opens later. A code
+issued before the change is refused at the token endpoint. The `/api/developer/`
+routes stop taking a token as soon as its holder's grant for the portal is gone.
 
 `post_logout_redirect_uri` on end-session must exactly match a registered
 redirect URI for the given `client_id` (register the RP login URL too).
@@ -103,6 +154,13 @@ HTTP Basic; one without is a public client. First-party clients skip consent.
 `prompt=none` answers `login_required` or `consent_required` instead of showing
 a page. Redirect URIs live in `OAuthClientRedirectUri` and must match exactly.
 
+The token, revocation and introspection endpoints answer errors as RFC 6749
+section 5.2 says (`{ "error": "invalid_grant", "error_description": "…" }`,
+`invalid_client` with a 401), and userinfo as RFC 6750 says, with a
+`WWW-Authenticate: Bearer` challenge (`invalid_token`, or a 403
+`insufficient_scope`). The developer docs at `/developers/` describe the whole
+flow for app developers; discovery names them as `service_documentation`.
+
 | Variable | Required | Notes |
 |----------|----------|-------|
 | `OAUTH_SIGNING_KEY` | yes | RSA private key (PEM, 2048 bits or more) that signs tokens |
@@ -110,6 +168,8 @@ a page. Redirect URIs live in `OAuthClientRedirectUri` and must match exactly.
 | `OAUTH_AUDIENCE` | optional | `aud` of access tokens. Default: `PUBLIC_ORIGIN` |
 | `OAUTH_RESOURCE_SERVERS` | optional | `id:secret,id:secret` allowed to introspect. None set: nobody may |
 | `IDENTITY_ADMIN_EMAILS` | optional | Verified admin emails or `@domain` suffixes for `/api/admin/clients/` |
+| `IDENTITY_PROTECTED_CLIENTS` | optional | Client IDs that can't be deleted or given a new secret, such as the platform's own shell |
+| `IDENTITY_DEVELOPER_PORTALS` | optional | Client IDs whose users' access tokens may call `/api/developer/` (for example `ds-shell`). None set: nobody may |
 
 ## Database
 
@@ -129,7 +189,7 @@ The values are not committed. For local development any values work.
 
 Tables: `User` (credentials and 2FA only), `Session`, `EmailToken`,
 `LoginRateLimit`, `OAuthClient`, `OAuthClientI18N`, `OAuthClientRedirectUri`, `OAuthClientAuthz`,
-`AuthorizationCode`, `RefreshToken`, `SigningKey`.
+`OAuthClientReview`, `AuthorizationCode`, `RefreshToken`, `SigningKey`.
 Authorization codes, refresh tokens, and session/email tokens are stored as
 SHA-256 hashes. The private signing key is never stored in the database.
 `SigningKey` holds only the public half for the JWKS. TOTP secrets are sealed

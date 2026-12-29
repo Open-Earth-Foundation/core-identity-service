@@ -1,9 +1,10 @@
 "use client";
 
-import { Alert, Card } from "@oef/gds-react";
+import { Alert } from "@open-earth-foundation/gds-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import { AuthPage, AuthPanel } from "@/components/AuthCard";
 
 function Verify() {
   const params = useSearchParams();
@@ -46,21 +47,12 @@ function Verify() {
   }, [token]);
 
   return (
-    <div className="auth-shell">
-      <Card
-        className="auth-card"
-        elevated
-        eyebrow="OpenEarth Identity"
-        title="Email verification"
-        footer={
-          <div className="auth-footer">
-            <Link href="/login/">Sign in</Link>
-          </div>
-        }
-      >
+    <AuthPage>
+      <AuthPanel footer={<Link href="/login/">Sign in</Link>}>
+        <h1 className="auth-title">Email verification</h1>
         <Alert kind={kind} title={message} />
-      </Card>
-    </div>
+      </AuthPanel>
+    </AuthPage>
   );
 }
 
@@ -68,9 +60,9 @@ export default function VerifyEmailPage() {
   return (
     <Suspense
       fallback={
-        <div className="auth-shell">
+        <AuthPage>
           <p className="auth-lead">Loading…</p>
-        </div>
+        </AuthPage>
       }
     >
       <Verify />

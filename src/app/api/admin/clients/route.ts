@@ -1,49 +1,44 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
 import ClientService from "@/backend/oauth/ClientService";
-import { requireAdmin } from "@/lib/admin";
+import { assertSameOrigin, requireAdmin } from "@/lib/admin";
 import { apiHandler } from "@/lib/api";
-
-/** Two-letter language code to text, as in the OAuthClientI18N table. */
-const langMap = (maxLength: number) =>
-  z.record(z.string().length(2), z.string().max(maxLength));
-
-const newClientRequest = z.object({
-  // A redirect URI may not carry a fragment (RFC 6749 section 3.1.2).
-  redirectUris: z
-    .array(
-      z
-        .string()
-        .url()
-        .max(2048)
-        .refine((uri) => !uri.includes("#"), "No fragment allowed"),
-    )
-    .min(1)
-    .max(20),
-  name: langMap(64).refine((names) => Boolean(names.en), "An English name is required"),
-  description: langMap(2000).optional(),
-  // Send a secret to make a confidential client. Leave out for PKCE only.
-  secret: z.string().min(16).max(256).optional(),
-  firstParty: z.boolean().optional(),
-});
+import { newClientRequest } from "@/lib/client-validation";
+import { randomToken } from "@/lib/crypto";
 
 /** Lists every registered client. Admin only. */
-export const GET = apiHandler(async () => {
-  await requireAdmin();
+export const GET = apiHandler(async (req) => {
+  await requireAdmin(req);
   return NextResponse.json({ data: await ClientService.list() });
 });
 
-/** Registers a client. Admin only. The secret is never returned or stored in clear. */
+/**
+ * Registers a client. Admin only. Like a developer's, it starts in testing,
+ * owned by the admin who registered it, so only they can sign in until it is
+ * reviewed and opened to everyone. The secret is stored as a hash; one made
+ * with generateSecret is returned in this answer only.
+ */
 export const POST = apiHandler(async (req) => {
-  await requireAdmin();
-  const body = newClientRequest.parse(await req.json());
+  assertSameOrigin(req);
+  const admin = await requireAdmin(req);
+  const { generateSecret, ...body } = newClientRequest.parse(await req.json());
+  // Made here, returned once, stored only as a hash.
+  const generated = generateSecret && !body.secret ? randomToken(32) : undefined;
 
-  const client = await ClientService.create(body);
+  const client = await ClientService.create({
+    ...body,
+    secret: body.secret ?? generated,
+    ownerUserId: admin.userId,
+    testing: true,
+    ownerLimit: false,
+  });
   return NextResponse.json(
-    { data: client },
+    { data: generated ? { ...client, secret: generated } : client },
     {
       status: 201,
-      headers: { Location: `${new URL(req.url).origin}/api/admin/clients/${client.clientId}/` },
+      headers: {
+        Location: `${new URL(req.url).origin}/api/admin/clients/${client.clientId}/`,
+        "Cache-Control": "no-store",
+      },
     },
   );
 });

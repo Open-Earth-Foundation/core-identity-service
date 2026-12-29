@@ -1,9 +1,12 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { CSRF_COOKIE, issueCsrf } from "@/lib/csrf";
 
-/** Issues a fresh CSRF cookie + token for browser forms. */
-export async function GET() {
-  const { token, cookieValue } = issueCsrf();
+/**
+ * The CSRF token for browser forms, and its cookie: the browser's own nonce
+ * when it has one, so a second tab doesn't break the first one's form.
+ */
+export async function GET(req: NextRequest) {
+  const { token, cookieValue } = issueCsrf(req.cookies.get(CSRF_COOKIE)?.value);
   const res = NextResponse.json({ csrfToken: token });
   res.cookies.set(CSRF_COOKIE, cookieValue, {
     httpOnly: true,

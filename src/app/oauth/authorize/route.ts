@@ -32,7 +32,7 @@ export const GET = apiHandler(async (req) => {
 });
 
 /** 302 to an absolute URL, or to a root-relative path on this origin. */
-function redirectTo(req: Request, target: string): Response {
+function redirectTo(req: Request, target: string): NextResponse {
   // Relative targets resolve against the public origin, not the internal host
   // the request may have arrived on behind a proxy.
   const base = `${getOAuthIssuer(req)}/`;

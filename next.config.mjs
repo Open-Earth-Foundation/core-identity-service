@@ -6,7 +6,7 @@ const nextConfig = {
   // not need the full node_modules.
   output: "standalone",
   // Vendored GDS packages ship as ESM from file: deps; transpile for Next.
-  transpilePackages: ["@oef/gds-react", "@oef/gds-tokens"],
+  transpilePackages: ["@open-earth-foundation/gds-react", "@open-earth-foundation/gds-tokens"],
 };
 
 export default nextConfig;

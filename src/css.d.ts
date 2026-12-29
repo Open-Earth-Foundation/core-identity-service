@@ -1,3 +1,4 @@
 declare module "*.css";
-declare module "@oef/gds-tokens/css";
-declare module "@oef/gds-react/styles.css";
+declare module "@open-earth-foundation/gds-tokens/css";
+declare module "@open-earth-foundation/gds-tokens/fonts.css";
+declare module "@open-earth-foundation/gds-react/styles.css";

@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import ClientService from "@/backend/oauth/ClientService";
+import { scopeList } from "@/backend/oauth/grants";
 import SessionService from "@/backend/SessionService";
 import { apiHandler } from "@/lib/api";
 import { OAuthClientAuthz } from "@/models/OAuthClientAuthz";
 
-/** Lists the apps the signed-in user has authorized. */
+/** Lists the apps the signed-in user has authorized, with what each may do. */
 export const GET = apiHandler(async () => {
   const { userId } = await SessionService.requireUser();
 
@@ -24,7 +25,9 @@ export const GET = apiHandler(async () => {
         clientId: grant.clientId,
         name: client.name,
         description: client.description,
+        logoUri: client.logoUri,
         firstParty: client.firstParty,
+        scopes: scopeList(grant.scope),
         lastUsed: grant.lastUsed,
         created: grant.created,
       },

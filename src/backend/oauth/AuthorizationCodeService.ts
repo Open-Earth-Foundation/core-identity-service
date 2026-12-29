@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import createHttpError from "http-errors";
+import { invalidGrant } from "@/backend/oauth/errors";
 import { Op } from "sequelize";
 import { sha256Hex } from "@/lib/crypto";
 import { logger } from "@/lib/logger";
@@ -97,10 +97,10 @@ export default class AuthorizationCodeService {
 
     const row = await AuthorizationCode.findByPk(codeHash);
     if (!row) {
-      throw createHttpError.BadRequest("Invalid authorization code.");
+      throw invalidGrant("Invalid authorization code.");
     }
     if (row.expires.getTime() <= Date.now()) {
-      throw createHttpError.BadRequest("Code has expired.");
+      throw invalidGrant("Code has expired.");
     }
 
     // Only one request can move consumed_at from NULL to a time.
@@ -114,17 +114,17 @@ export default class AuthorizationCodeService {
       if (row.familyId) {
         await RefreshTokenService.revokeFamily(row.familyId);
       }
-      throw createHttpError.BadRequest("Single-use code.");
+      throw invalidGrant("Single-use code.");
     }
 
     if (row.clientId !== params.clientId) {
-      throw createHttpError.BadRequest("client_id mismatch with code.");
+      throw invalidGrant("client_id mismatch with code.");
     }
     if (row.redirectURI !== params.redirectUri) {
-      throw createHttpError.BadRequest("redirect_uri mismatch with code.");
+      throw invalidGrant("redirect_uri mismatch with code.");
     }
     if (!verifyPKCE(params.codeVerifier, row.codeChallenge)) {
-      throw createHttpError.BadRequest("PKCE verification failed.");
+      throw invalidGrant("PKCE verification failed.");
     }
 
     return row;

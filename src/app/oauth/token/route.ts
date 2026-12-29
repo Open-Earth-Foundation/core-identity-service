@@ -2,12 +2,13 @@ import createHttpError from "http-errors";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import AuthorizationCodeService from "@/backend/oauth/AuthorizationCodeService";
+import { maySignIn } from "@/backend/oauth/AuthorizationService";
 import { authenticateClient } from "@/backend/oauth/ClientAuthentication";
 import ClientService from "@/backend/oauth/ClientService";
 import { readForm } from "@/backend/oauth/form";
 import IdentityClaimsService from "@/backend/oauth/IdentityClaimsService";
 import RefreshTokenService from "@/backend/oauth/RefreshTokenService";
-import { apiHandler } from "@/lib/api";
+import { oauthHandler } from "@/lib/api";
 import { getOAuthAudience, getOAuthIssuer } from "@/lib/oauth-config";
 import {
   getOAuthSigningKey,
@@ -37,7 +38,7 @@ const refreshTokenRequest = z.object({
 });
 
 /** Token endpoint (RFC 6749 section 3.2): code or refresh token in, tokens out. */
-export const POST = apiHandler(async (req) => {
+export const POST = oauthHandler(async (req) => {
   // Fails with a 500 if OAUTH_SIGNING_KEY is missing or invalid. Checked here
   // so a configuration problem is not reported to the client as a bad code.
   getOAuthSigningKey();
@@ -50,8 +51,10 @@ export const POST = apiHandler(async (req) => {
     case "refresh_token":
       return handleRefreshToken(req, refreshTokenRequest.parse(form));
     default:
-      throw createHttpError.BadRequest(
+      throw createHttpError(
+        400,
         "Only 'authorization_code' or 'refresh_token' grant_type allowed",
+        { code: "unsupported_grant_type" },
       );
   }
 });
@@ -69,7 +72,9 @@ async function handleAuthorizationCode(
       body.redirect_uri,
     ))
   ) {
-    throw createHttpError.BadRequest("redirect_uri mismatch");
+    throw createHttpError(400, "redirect_uri mismatch", {
+      code: "invalid_grant",
+    });
   }
 
   // Checks expiry, single use, client, redirect URI and PKCE. The code is spent
@@ -80,6 +85,14 @@ async function handleAuthorizationCode(
     redirectUri: body.redirect_uri,
     codeVerifier: body.code_verifier,
   });
+  // The app may have gone back to testing since the code was issued.
+  if (!maySignIn(client, grant.userId)) {
+    throw createHttpError(
+      400,
+      "This app is in testing: only its developer can sign in.",
+      { code: "invalid_grant" },
+    );
+  }
 
   const issuer = getOAuthIssuer(req);
   const scope = grant.scope;

@@ -59,7 +59,10 @@ export default class AuthService {
     let amr = "pwd";
     if (user!.twoFactorEnabled && user!.twoFactorSecret) {
       if (!input.securityToken) {
-        throw createHttpError.Unauthorized("Second factor required.");
+        // Only after a correct password: the sign-in form then asks for the code.
+        throw createHttpError(401, "Second factor required.", {
+          code: "second_factor_required",
+        });
       }
       const secret = TwoFactorService.readSecret(user!);
       let ok = false;

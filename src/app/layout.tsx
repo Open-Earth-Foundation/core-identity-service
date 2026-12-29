@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
-import "@oef/gds-tokens/css";
-import "@oef/gds-react/styles.css";
+import "@open-earth-foundation/gds-tokens/css";
+import "@open-earth-foundation/gds-tokens/fonts.css";
+import "@open-earth-foundation/gds-react/styles.css";
 import "./globals.css";
 
 export const metadata = {
@@ -10,6 +11,7 @@ export const metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
+    // GDS 1.0 is light only, like the apps that send people here.
     <html lang="en">
       <body>{children}</body>
     </html>

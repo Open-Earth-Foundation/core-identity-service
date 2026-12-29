@@ -23,8 +23,8 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
-    "@oef/gds-react": "file:vendor/@oef/gds-react",
-    "@oef/gds-tokens": "file:vendor/@oef/gds-tokens",
+    "@open-earth-foundation/gds-react": "file:vendor/@open-earth-foundation/open-earth-foundation-gds-react-1.0.0.tgz",
+    "@open-earth-foundation/gds-tokens": "file:vendor/@open-earth-foundation/open-earth-foundation-gds-tokens-1.0.0.tgz",
     "bcrypt": "^6.0.0",
     "dotenv": "^17.4.2",
     "http-errors": "^2.0.1",

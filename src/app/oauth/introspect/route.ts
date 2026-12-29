@@ -5,7 +5,7 @@ import { authenticateResourceServer } from "@/backend/oauth/ClientAuthentication
 import { readForm } from "@/backend/oauth/form";
 import { hasActiveGrant } from "@/backend/oauth/grants";
 import RefreshTokenService from "@/backend/oauth/RefreshTokenService";
-import { apiHandler } from "@/lib/api";
+import { oauthHandler } from "@/lib/api";
 import { getOAuthAudience, getOAuthIssuer } from "@/lib/oauth-config";
 import { verifyAccessToken } from "@/lib/oauth-signing";
 
@@ -21,7 +21,7 @@ const INACTIVE = { active: false } as const;
  * access or refresh token is still good. Resource servers authenticate with
  * HTTP Basic and are listed in `OAUTH_RESOURCE_SERVERS`.
  */
-export const POST = apiHandler(async (req) => {
+export const POST = oauthHandler(async (req) => {
   authenticateResourceServer(req);
   const { token } = introspectionRequest.parse(await readForm(req));
 

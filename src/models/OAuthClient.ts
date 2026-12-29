@@ -12,13 +12,31 @@ export interface OAuthClientAttributes {
   clientSecretHash?: string | null;
   /** First-party clients skip the consent screen. */
   firstParty: boolean;
+  /** The client's logo, shown on the sign-in pages (RFC 7591 logo_uri). */
+  logoUri?: string | null;
+  /**
+   * The developer who registered it from a portal. Null when the Tech Team
+   * registered it in the admin pages.
+   */
+  ownerUserId?: string | null;
+  /** In testing, only the owner can sign in to it. */
+  testing: boolean;
+  /** When its developer asked an admin to let everyone sign in; null otherwise. */
+  publishRequestedAt?: Date | null;
   created?: Date;
   lastUpdated?: Date;
 }
 
 export type OAuthClientCreationAttributes = Optional<
   OAuthClientAttributes,
-  "clientSecretHash" | "firstParty" | "created" | "lastUpdated"
+  | "clientSecretHash"
+  | "firstParty"
+  | "logoUri"
+  | "ownerUserId"
+  | "testing"
+  | "publishRequestedAt"
+  | "created"
+  | "lastUpdated"
 >;
 
 export class OAuthClient
@@ -29,6 +47,10 @@ export class OAuthClient
   declare redirectURI: string;
   declare clientSecretHash: string | null;
   declare firstParty: boolean;
+  declare logoUri: string | null;
+  declare ownerUserId: string | null;
+  declare testing: boolean;
+  declare publishRequestedAt: Date | null;
   declare created: Date;
   declare lastUpdated: Date;
 
@@ -56,6 +78,26 @@ export class OAuthClient
           allowNull: false,
           defaultValue: false,
           field: "first_party",
+        },
+        logoUri: {
+          type: DataTypes.STRING(2048),
+          allowNull: true,
+          field: "logo_uri",
+        },
+        ownerUserId: {
+          type: DataTypes.UUID,
+          allowNull: true,
+          field: "owner_user_id",
+        },
+        testing: {
+          type: DataTypes.BOOLEAN,
+          allowNull: false,
+          defaultValue: false,
+        },
+        publishRequestedAt: {
+          type: DataTypes.DATE,
+          allowNull: true,
+          field: "publish_requested_at",
         },
       },
       {

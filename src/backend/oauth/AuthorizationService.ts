@@ -2,7 +2,7 @@ import createHttpError from "http-errors";
 import { OAuthClient } from "@/models/OAuthClient";
 import AuthorizationCodeService from "./AuthorizationCodeService";
 import ClientService from "./ClientService";
-import { hasActiveGrant, recordGrant } from "./grants";
+import { grantCovers, recordGrant } from "./grants";
 
 export const ALLOWED_SCOPES = ["openid", "read", "write"];
 
@@ -35,6 +35,17 @@ function withParams(
     if (value !== undefined) url.searchParams.set(key, value);
   }
   return url.toString();
+}
+
+/**
+ * Whether a user may sign in to a client: an app in testing lets only its
+ * developer in. Checked when a code is issued and again when it is redeemed.
+ */
+export function maySignIn(
+  client: Pick<OAuthClient, "testing" | "ownerUserId">,
+  userId: string,
+): boolean {
+  return !client.testing || client.ownerUserId === userId;
 }
 
 /** Redirect to the client with an OAuth error (RFC 6749 section 4.1.2.1). */
@@ -140,10 +151,12 @@ export default class AuthorizationService {
    *
    * - No session: go to the login page and come back, or with `prompt=none`
    *   answer `login_required`.
-   * - Session, and the client is first party or the user already agreed: issue
-   *   a code.
-   * - Session, but the user has not agreed yet: show the consent page, or with
-   *   `prompt=none` answer `consent_required`.
+   * - Session, but the app is in testing and the user isn't its developer:
+   *   back to the app with `access_denied`.
+   * - Session, and the client is first party or the user already allowed every
+   *   scope it asks for: issue a code.
+   * - Session, but the user has not allowed all of them yet: show the consent
+   *   page, or with `prompt=none` answer `consent_required`.
    *
    * @param userId the signed-in user, or null without a session
    * @param returnTo root-relative URL of this same request, for the login page
@@ -173,7 +186,14 @@ export default class AuthorizationService {
       };
     }
 
-    const consented = await hasActiveGrant(request.client.clientId, userId);
+    const refused = AuthorizationService.refuseInTesting(request, userId);
+    if (refused) return refused;
+
+    const consented = await grantCovers(
+      request.client.clientId,
+      userId,
+      request.scope,
+    );
     if (request.client.firstParty || consented) {
       return AuthorizationService.issueCode(request, userId);
     }
@@ -192,15 +212,40 @@ export default class AuthorizationService {
   }
 
   /**
-   * Records the user's consent, issues a code and returns the redirect to the
-   * client. The grant row is written for first-party clients too, because
-   * refresh and introspection check that it exists.
+   * An app in testing lets only its developer sign in. Anyone else goes back
+   * to the app with `access_denied`, with or without `prompt=none`.
+   * @returns the refusal, or null when the user may sign in.
+   */
+  public static refuseInTesting(
+    request: AuthorizeRequest,
+    userId: string,
+  ): AuthorizeDecision | null {
+    if (maySignIn(request.client, userId)) return null;
+    return {
+      redirectUrl: errorRedirect(
+        request.redirectUri,
+        request.state,
+        "access_denied",
+        "This app is in testing: only its developer can sign in.",
+      ),
+    };
+  }
+
+  /**
+   * Records the user's consent to the requested scopes, issues a code and
+   * returns the redirect to the client. The grant row is written for
+   * first-party clients too, because refresh and introspection check that it
+   * exists.
    */
   public static async issueCode(
     request: AuthorizeRequest,
     userId: string,
   ): Promise<AuthorizeDecision> {
-    await recordGrant(request.client.clientId, userId);
+    // Checked here too, because the consent page issues codes on its own.
+    const refused = AuthorizationService.refuseInTesting(request, userId);
+    if (refused) return refused;
+
+    await recordGrant(request.client.clientId, userId, request.scope);
 
     const code = await AuthorizationCodeService.issue({
       clientId: request.client.clientId,

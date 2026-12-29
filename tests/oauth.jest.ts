@@ -4,10 +4,25 @@ import { buildDiscoveryDocument } from "@/backend/oauth/discovery";
 import AuthorizationCodeService from "@/backend/oauth/AuthorizationCodeService";
 import AuthorizationService from "@/backend/oauth/AuthorizationService";
 import ClientService, { ClientDto } from "@/backend/oauth/ClientService";
+import { authenticateClient } from "@/backend/oauth/ClientAuthentication";
+import {
+  assertNotProtected,
+  assertSameOrigin,
+  isProtectedClient,
+} from "@/lib/admin";
 import RefreshTokenService from "@/backend/oauth/RefreshTokenService";
-import { hasActiveGrant, recordGrant } from "@/backend/oauth/grants";
+import {
+  grantCovers,
+  grantedScopes,
+  hasActiveGrant,
+  recordGrant,
+} from "@/backend/oauth/grants";
 import { sha256Hex } from "@/lib/crypto";
-import { verifyAccessToken } from "@/lib/oauth-signing";
+import {
+  OAuthTokenType,
+  signOAuthToken,
+  verifyAccessToken,
+} from "@/lib/oauth-signing";
 import { db } from "@/models";
 import { AuthorizationCode } from "@/models/AuthorizationCode";
 import { OAuthClient } from "@/models/OAuthClient";
@@ -15,6 +30,7 @@ import { RefreshToken } from "@/models/RefreshToken";
 import { User } from "@/models/User";
 import { POST as tokenRoute } from "@/app/oauth/token/route";
 import { POST as revokeRoute } from "@/app/oauth/revoke/route";
+import { GET as userinfoRoute } from "@/app/oauth/userinfo/route";
 
 const hasDbCredentials = Boolean(
   process.env.DATABASE_NAME && process.env.DATABASE_USER,
@@ -51,6 +67,51 @@ function formRequest(path: string, fields: Record<string, string>): Request {
 /** Calls a route handler, which Next normally does with a params promise. */
 const ctx = { params: Promise.resolve({}) };
 
+describe("admin changes from a browser (no DB)", () => {
+  const request = (origin?: string) =>
+    new Request("http://localhost:4000/api/admin/clients/", {
+      method: "POST",
+      headers: origin ? { origin } : {},
+    });
+
+  it("accepts this server's own pages and scripts without an Origin", () => {
+    expect(() => assertSameOrigin(request("http://localhost:4000"))).not.toThrow();
+    expect(() => assertSameOrigin(request())).not.toThrow();
+  });
+
+  it("refuses a page on another site", () => {
+    expect(() => assertSameOrigin(request("https://evil.example"))).toThrow(
+      "Cross-site request refused.",
+    );
+  });
+});
+
+describe("protected apps (no DB)", () => {
+  const before = process.env.IDENTITY_PROTECTED_CLIENTS;
+  afterAll(() => {
+    if (before === undefined) delete process.env.IDENTITY_PROTECTED_CLIENTS;
+    else process.env.IDENTITY_PROTECTED_CLIENTS = before;
+  });
+
+  it("refuses to delete a listed app or give it a new secret", () => {
+    process.env.IDENTITY_PROTECTED_CLIENTS = "ds-shell, other-app";
+    expect(isProtectedClient("ds-shell")).toBe(true);
+    expect(isProtectedClient("other-app")).toBe(true);
+    expect(() => assertNotProtected("ds-shell", "deleted")).toThrow(
+      "ds-shell is a protected app (IDENTITY_PROTECTED_CLIENTS), so it can't be deleted.",
+    );
+  });
+
+  it("leaves every other app alone, and all of them when none is listed", () => {
+    process.env.IDENTITY_PROTECTED_CLIENTS = "ds-shell";
+    expect(isProtectedClient("ds-shell-2")).toBe(false);
+    expect(() => assertNotProtected("dummy-app", "deleted")).not.toThrow();
+    delete process.env.IDENTITY_PROTECTED_CLIENTS;
+    expect(isProtectedClient("ds-shell")).toBe(false);
+    expect(isProtectedClient("")).toBe(false);
+  });
+});
+
 describe("discovery document (no DB)", () => {
   it("lists the protocol endpoints under the issuer", () => {
     const doc = buildDiscoveryDocument(ISSUER);
@@ -63,6 +124,7 @@ describe("discovery document (no DB)", () => {
     expect(doc.end_session_endpoint).toBe(`${ISSUER}/oauth/end-session/`);
     expect(doc.jwks_uri).toBe(`${ISSUER}/.well-known/jwks.json/`);
     expect(doc.code_challenge_methods_supported).toEqual(["S256"]);
+    expect(doc.service_documentation).toBe(`${ISSUER}/developers/`);
   });
 });
 
@@ -85,6 +147,7 @@ describeDb("OAuth protocol characterization (CC-1280)", () => {
       redirectUris: [REDIRECT_URI, "http://localhost:4000/other"],
       name: { en: `Test app ${suffix}` },
       description: { en: "Characterization client" },
+      logoUri: "https://example.org/logo.svg",
     });
     firstPartyClient = await ClientService.create({
       redirectUris: [REDIRECT_URI],
@@ -113,7 +176,7 @@ describeDb("OAuth protocol characterization (CC-1280)", () => {
       scope,
       nonce: "n-123",
     });
-    await recordGrant(clientId, userId);
+    await recordGrant(clientId, userId, scope);
     const res = await tokenRoute(
       formRequest("/oauth/token/", {
         grant_type: "authorization_code",
@@ -151,11 +214,22 @@ describeDb("OAuth protocol characterization (CC-1280)", () => {
     ).toBeNull();
   });
 
-  it("upserts a grant", async () => {
+  it("keeps the scopes of a grant, adding the ones allowed later", async () => {
     expect(await hasActiveGrant(publicClient.clientId, userId)).toBe(false);
-    await recordGrant(publicClient.clientId, userId);
-    await recordGrant(publicClient.clientId, userId);
+    expect(await grantedScopes(publicClient.clientId, userId)).toBeNull();
+    await recordGrant(publicClient.clientId, userId, "openid");
+    await recordGrant(publicClient.clientId, userId, "read openid read");
     expect(await hasActiveGrant(publicClient.clientId, userId)).toBe(true);
+    expect(await grantedScopes(publicClient.clientId, userId)).toEqual([
+      "openid",
+      "read",
+    ]);
+    expect(
+      await grantCovers(publicClient.clientId, userId, "read openid"),
+    ).toBe(true);
+    expect(
+      await grantCovers(publicClient.clientId, userId, "openid write"),
+    ).toBe(false);
   });
 
   it("issues a code and exchanges it with PKCE for access, refresh and id tokens", async () => {
@@ -196,6 +270,103 @@ describeDb("OAuth protocol characterization (CC-1280)", () => {
       ctx,
     );
     expect(res.status).toBe(400);
+    // As RFC 6749 section 5.2 says, so client libraries can read it.
+    expect(await res.json()).toEqual({
+      error: "invalid_grant",
+      error_description: "PKCE verification failed.",
+    });
+    expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("answers the token endpoint's other errors with their OAuth codes", async () => {
+    const unknownGrant = await tokenRoute(
+      formRequest("/oauth/token/", { grant_type: "password" }),
+      ctx,
+    );
+    expect(unknownGrant.status).toBe(400);
+    expect((await unknownGrant.json()).error).toBe("unsupported_grant_type");
+
+    const missing = await tokenRoute(
+      formRequest("/oauth/token/", {
+        grant_type: "authorization_code",
+        client_id: publicClient.clientId,
+      }),
+      ctx,
+    );
+    expect(missing.status).toBe(400);
+    expect((await missing.json()).error).toBe("invalid_request");
+
+    const app = await ClientService.create({
+      redirectUris: [REDIRECT_URI],
+      name: { en: `Secret app ${suffix}` },
+      secret: "a-secret-of-at-least-sixteen",
+    });
+    try {
+      const wrongSecret = await tokenRoute(
+        new Request(`${ISSUER}/oauth/token/`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/x-www-form-urlencoded",
+            authorization: `Basic ${Buffer.from(`${app.clientId}:not-it`).toString("base64")}`,
+          },
+          body: new URLSearchParams({
+            grant_type: "refresh_token",
+            refresh_token: "whatever",
+          }).toString(),
+        }),
+        ctx,
+      );
+      expect(wrongSecret.status).toBe(401);
+      expect((await wrongSecret.json()).error).toBe("invalid_client");
+      expect(wrongSecret.headers.get("www-authenticate")).toContain("Basic");
+    } finally {
+      await ClientService.delete(app.clientId);
+    }
+  });
+
+  it("answers userinfo errors with a Bearer challenge (RFC 6750)", async () => {
+    const call = (authorization?: string) =>
+      userinfoRoute(
+        new Request(`${ISSUER}/oauth/userinfo/`, {
+          headers: authorization ? { authorization } : {},
+        }),
+        ctx,
+      );
+
+    const none = await call();
+    expect(none.status).toBe(401);
+    expect(none.headers.get("www-authenticate")).toBe(
+      'Bearer realm="OpenEarth Identity"',
+    );
+
+    const bad = await call("Bearer not-a-token");
+    expect(bad.status).toBe(401);
+    expect((await bad.json()).error).toBe("invalid_token");
+    expect(bad.headers.get("www-authenticate")).toContain(
+      'error="invalid_token"',
+    );
+
+    const noOpenid = signOAuthToken(
+      OAuthTokenType.Access,
+      { client_id: publicClient.clientId, scope: "read" },
+      { expiresIn: 60, issuer: ISSUER, audience: ISSUER, subject: userId },
+    );
+    const scoped = await call(`Bearer ${noOpenid}`);
+    expect(scoped.status).toBe(403);
+    expect((await scoped.json()).error).toBe("insufficient_scope");
+
+    const good = signOAuthToken(
+      OAuthTokenType.Access,
+      { client_id: publicClient.clientId, scope: "openid" },
+      { expiresIn: 60, issuer: ISSUER, audience: ISSUER, subject: userId },
+    );
+    const ok = await call(`Bearer ${good}`);
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({
+      sub: userId,
+      email: `oauth-${suffix}@example.com`,
+      name: "OAuth Tester",
+    });
   });
 
   it("rotates refresh tokens and revokes the family when one is reused", async () => {
@@ -224,6 +395,7 @@ describeDb("OAuth protocol characterization (CC-1280)", () => {
       ctx,
     );
     expect(replay.status).toBe(400);
+    expect((await replay.json()).error).toBe("invalid_grant");
 
     const afterRevoke = await tokenRoute(
       formRequest("/oauth/token/", {
@@ -286,6 +458,82 @@ describeDb("OAuth protocol characterization (CC-1280)", () => {
         clientId: publicClient.clientId,
       }),
     ).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("keeps a client's logo for the sign-in pages", async () => {
+    expect((await ClientService.get(publicClient.clientId))!.logoUri).toBe(
+      "https://example.org/logo.svg",
+    );
+    expect(firstPartyClient.logoUri).toBeNull();
+  });
+
+  it("lets an admin change a client's text, logo and URIs, keeping its id", async () => {
+    const app = await ClientService.create({
+      redirectUris: ["http://localhost:4100/a"],
+      name: { en: "Before", pt: "Antes" },
+      description: { en: "Old" },
+      logoUri: "https://example.org/old.svg",
+    });
+    try {
+      const after = await ClientService.update(app.clientId, {
+        name: { en: "After" },
+        description: { en: "" },
+        logoUri: null,
+        redirectUris: ["http://localhost:4100/b", "http://localhost:4100/b"],
+        firstParty: true,
+      });
+      expect(after).toMatchObject({
+        clientId: app.clientId,
+        name: { en: "After", pt: "Antes" },
+        description: {},
+        logoUri: null,
+        redirectUris: ["http://localhost:4100/b"],
+        firstParty: true,
+      });
+      expect((await OAuthClient.findByPk(app.clientId))!.redirectURI).toBe(
+        "http://localhost:4100/b",
+      );
+      // A field left out stays as it is.
+      const same = await ClientService.update(app.clientId, { firstParty: false });
+      expect(same).toMatchObject({ name: { en: "After" }, firstParty: false });
+      await expect(
+        ClientService.update(app.clientId, { redirectUris: [] }),
+      ).rejects.toMatchObject({ statusCode: 400 });
+      expect(
+        await ClientService.update("no-such-client", { firstParty: true }),
+      ).toBeNull();
+    } finally {
+      await ClientService.delete(app.clientId);
+    }
+  });
+
+  it("gives a client a new secret that replaces the old one", async () => {
+    const app = await ClientService.create({
+      redirectUris: ["http://localhost:4100/a"],
+      name: { en: "Secret test" },
+      secret: "an-old-secret-of-sixteen-chars",
+    });
+    const basic = (secret: string) =>
+      new Request("http://localhost/oauth/token", {
+        method: "POST",
+        headers: {
+          authorization: `Basic ${Buffer.from(`${app.clientId}:${secret}`).toString("base64")}`,
+        },
+      });
+    try {
+      const secret = await ClientService.newSecret(app.clientId);
+      expect(secret).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      await expect(
+        authenticateClient(basic(secret!), undefined),
+      ).resolves.toBeTruthy();
+      await expect(
+        authenticateClient(basic("an-old-secret-of-sixteen-chars"), undefined),
+      ).rejects.toMatchObject({ statusCode: 401 });
+      expect((await ClientService.get(app.clientId))!.confidential).toBe(true);
+      expect(await ClientService.newSecret("no-such-client")).toBeNull();
+    } finally {
+      await ClientService.delete(app.clientId);
+    }
   });
 
   describe("authorization decisions", () => {
@@ -363,11 +611,54 @@ describeDb("OAuth protocol characterization (CC-1280)", () => {
       }
     });
 
+    it("asks again when an app wants a scope the person never allowed it", async () => {
+      const app = await ClientService.create({
+        redirectUris: [REDIRECT_URI],
+        name: { en: `Scopes ${suffix}` },
+      });
+      try {
+        await recordGrant(app.clientId, userId, "openid");
+        const more = await decide(app.clientId, userId, {
+          scope: "openid read",
+        });
+        expect(more.redirectUrl).toBe("/consent/?x=1");
+
+        // Allowing it on the consent page records it with the rest.
+        const validated = await AuthorizationService.validateAuthorizeRequest({
+          ...base,
+          client_id: app.clientId,
+          scope: "openid read",
+        });
+        if ("redirectUrl" in validated) throw new Error("request refused");
+        await AuthorizationService.issueCode(validated, userId);
+        expect(await grantedScopes(app.clientId, userId)).toEqual([
+          "openid",
+          "read",
+        ]);
+
+        const allowed = await decide(app.clientId, userId, {
+          scope: "read",
+          prompt: "none",
+        });
+        expect(allowed.redirectUrl).toContain(`${REDIRECT_URI}?code=`);
+
+        const write = await decide(app.clientId, userId, {
+          scope: "openid read write",
+          prompt: "none",
+        });
+        expect(write.redirectUrl).toContain("error=consent_required");
+      } finally {
+        await ClientService.delete(app.clientId);
+      }
+    });
+
     it("issues a code at once for a first-party client or an existing grant", async () => {
       const firstParty = await decide(firstPartyClient.clientId, userId);
       expect(firstParty.redirectUrl).toContain(`${REDIRECT_URI}?code=`);
       expect(firstParty.redirectUrl).toContain("state=xyz");
-      expect(await hasActiveGrant(firstPartyClient.clientId, userId)).toBe(true);
+      expect(await hasActiveGrant(firstPartyClient.clientId, userId)).toBe(
+        true,
+      );
 
       const granted = await decide(publicClient.clientId, userId, {
         prompt: "none",

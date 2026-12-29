@@ -193,6 +193,14 @@ describeDb("AuthService characterization (CC-1279)", () => {
     const opened = TwoFactorService.readSecret(user!);
     expect(opened).toBe(secret);
 
+    // The sign-in form asks for the code only after a correct password.
+    await expect(
+      AuthService.login({ email, password: "Changed1a" }),
+    ).rejects.toMatchObject({ statusCode: 401, code: "second_factor_required" });
+    await expect(
+      AuthService.login({ email, password: "Wrong-password-1" }),
+    ).rejects.toMatchObject({ statusCode: 401, message: "Invalid email or password." });
+
     const session = await AuthService.login({
       email,
       password: "Changed1a",
