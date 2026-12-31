@@ -79,7 +79,9 @@ export default class SessionService {
   }
 
   /** Reads the request cookie and returns the signed-in user, or throws 401. */
-  public static async requireUser(): Promise<SessionUser & { user: User }> {
+  public static async requireUser(): Promise<
+    SessionUser & { session: Session; user: User }
+  > {
     const jar = await cookies();
     const value = jar.get(SESSION_COOKIE)?.value;
     const resolved = await SessionService.resolve(value);

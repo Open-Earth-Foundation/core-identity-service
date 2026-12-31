@@ -154,6 +154,7 @@ export default class AuthorizationService {
     userId: string | null,
     returnTo: string,
     consentQuery: string,
+    sessionHash: string | null = null,
   ): Promise<AuthorizeDecision> {
     const silent = request.prompt === "none";
 
@@ -175,7 +176,7 @@ export default class AuthorizationService {
 
     const consented = await hasActiveGrant(request.client.clientId, userId);
     if (request.client.firstParty || consented) {
-      return AuthorizationService.issueCode(request, userId);
+      return AuthorizationService.issueCode(request, userId, sessionHash);
     }
 
     if (silent) {
@@ -199,6 +200,7 @@ export default class AuthorizationService {
   public static async issueCode(
     request: AuthorizeRequest,
     userId: string,
+    sessionHash: string | null = null,
   ): Promise<AuthorizeDecision> {
     await recordGrant(request.client.clientId, userId);
 
@@ -209,6 +211,7 @@ export default class AuthorizationService {
       codeChallenge: request.codeChallenge,
       scope: request.scope,
       nonce: request.nonce,
+      sessionHash,
     });
     return {
       redirectUrl: withParams(request.redirectUri, {

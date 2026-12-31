@@ -12,6 +12,11 @@ export interface RefreshTokenAttributes {
   userId: string;
   scope: string;
   expires: Date;
+  /**
+   * The identity session the family started in (Session.session_hash). Ending
+   * that session revokes the family. Null for tokens issued before CC-1473.
+   */
+  sessionHash?: string | null;
   usedAt?: Date | null;
   revokedAt?: Date | null;
   created?: Date;
@@ -19,7 +24,7 @@ export interface RefreshTokenAttributes {
 
 export type RefreshTokenCreationAttributes = Optional<
   RefreshTokenAttributes,
-  "usedAt" | "revokedAt" | "created"
+  "sessionHash" | "usedAt" | "revokedAt" | "created"
 >;
 
 export class RefreshToken
@@ -32,6 +37,7 @@ export class RefreshToken
   declare userId: string;
   declare scope: string;
   declare expires: Date;
+  declare sessionHash: string | null;
   declare usedAt: Date | null;
   declare revokedAt: Date | null;
   declare created: Date;
@@ -58,6 +64,11 @@ export class RefreshToken
         userId: { type: DataTypes.UUID, allowNull: false, field: "user_id" },
         scope: { type: DataTypes.TEXT, allowNull: false },
         expires: { type: DataTypes.DATE, allowNull: false },
+        sessionHash: {
+          type: DataTypes.CHAR(64),
+          allowNull: true,
+          field: "session_hash",
+        },
         usedAt: { type: DataTypes.DATE, allowNull: true, field: "used_at" },
         revokedAt: {
           type: DataTypes.DATE,
