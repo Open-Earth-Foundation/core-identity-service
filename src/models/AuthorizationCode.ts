@@ -18,12 +18,14 @@ export interface AuthorizationCodeAttributes {
   consumedAt?: Date | null;
   /** Refresh-token family this code starts. Set when the code is issued. */
   familyId?: string | null;
+  /** The identity session the code was issued in. Ending that session revokes the family. */
+  sessionHash?: string | null;
   created?: Date;
 }
 
 export type AuthorizationCodeCreationAttributes = Optional<
   AuthorizationCodeAttributes,
-  "codeChallengeMethod" | "nonce" | "consumedAt" | "familyId" | "created"
+  "codeChallengeMethod" | "nonce" | "consumedAt" | "familyId" | "sessionHash" | "created"
 >;
 
 export class AuthorizationCode
@@ -44,6 +46,7 @@ export class AuthorizationCode
   declare expires: Date;
   declare consumedAt: Date | null;
   declare familyId: string | null;
+  declare sessionHash: string | null;
   declare created: Date;
 
   static initModel(sequelize: Sequelize): typeof AuthorizationCode {
@@ -89,6 +92,11 @@ export class AuthorizationCode
           type: DataTypes.UUID,
           allowNull: true,
           field: "family_id",
+        },
+        sessionHash: {
+          type: DataTypes.CHAR(64),
+          allowNull: true,
+          field: "session_hash",
         },
         created: {
           type: DataTypes.DATE,

@@ -18,6 +18,7 @@ export interface RefreshGrant {
   userId: string;
   scope: string;
   familyId: string;
+  sessionHash: string | null;
 }
 
 /**
@@ -44,6 +45,8 @@ export default class RefreshTokenService {
       userId: string;
       scope: string;
       familyId?: string;
+      /** The identity session the family started in. Carried through every rotation. */
+      sessionHash?: string | null;
     },
     transaction?: Transaction,
   ): Promise<{ token: string; familyId: string }> {
@@ -57,6 +60,7 @@ export default class RefreshTokenService {
         clientId: params.clientId,
         userId: params.userId,
         scope: params.scope,
+        sessionHash: params.sessionHash ?? null,
         expires: new Date(Date.now() + REFRESH_TOKEN_LIFETIME_SECONDS * 1000),
       },
       { transaction },
@@ -124,6 +128,7 @@ export default class RefreshTokenService {
             userId: row.userId,
             scope: row.scope,
             familyId: row.familyId,
+            sessionHash: row.sessionHash,
           },
           transaction,
         );
@@ -150,6 +155,7 @@ export default class RefreshTokenService {
       userId: row.userId,
       scope: row.scope,
       familyId: row.familyId,
+      sessionHash: row.sessionHash,
     };
   }
 
@@ -174,6 +180,19 @@ export default class RefreshTokenService {
     if (row && row.clientId === clientId) {
       await RefreshTokenService.revokeFamily(row.familyId);
     }
+  }
+
+  /**
+   * Revokes every family that started in an identity session, for every app.
+   * Called when the user signs out at end-session, so the other apps' next
+   * refresh fails and they sign the user out too.
+   */
+  public static async revokeBySession(sessionHash: string): Promise<number> {
+    const [count] = await RefreshToken.update(
+      { revokedAt: new Date() },
+      { where: { sessionHash, revokedAt: null } },
+    );
+    return count;
   }
 
   /** Revokes every token a user holds for an app. Used when the user removes it. */

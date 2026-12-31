@@ -102,6 +102,7 @@ async function handleAuthorizationCode(
     userId: grant.userId,
     scope,
     familyId: grant.familyId ?? undefined,
+    sessionHash: grant.sessionHash,
   });
 
   const response: Record<string, unknown> = {

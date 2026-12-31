@@ -103,7 +103,11 @@ describeDb("OAuth protocol characterization (CC-1280)", () => {
   });
 
   /** Issues a code the way the authorize endpoint does and exchanges it. */
-  async function exchange(clientId: string, scope: string) {
+  async function exchange(
+    clientId: string,
+    scope: string,
+    sessionHash: string | null = null,
+  ) {
     const { verifier, challenge } = pkce();
     const code = await AuthorizationCodeService.issue({
       clientId,
@@ -112,6 +116,7 @@ describeDb("OAuth protocol characterization (CC-1280)", () => {
       codeChallenge: challenge,
       scope,
       nonce: "n-123",
+      sessionHash,
     });
     await recordGrant(clientId, userId);
     const res = await tokenRoute(
@@ -286,6 +291,59 @@ describeDb("OAuth protocol characterization (CC-1280)", () => {
         clientId: publicClient.clientId,
       }),
     ).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("revokes every app's refresh tokens from an identity session when it ends", async () => {
+    /** Refreshes once; returns the status and the next refresh token. */
+    async function refresh(clientId: string, token: string) {
+      const res = await tokenRoute(
+        formRequest("/oauth/token/", {
+          grant_type: "refresh_token",
+          refresh_token: token,
+          client_id: clientId,
+        }),
+        ctx,
+      );
+      return { status: res.status, token: (await res.json()).refresh_token as string };
+    }
+
+    const signedOut = sha256Hex(`session-${randomUUID()}`);
+    const other = sha256Hex(`session-${randomUUID()}`);
+    // Two apps signed in during the same identity session, one in another session.
+    const appA = await (await exchange(publicClient.clientId, "read", signedOut)).res.json();
+    const appB = await (await exchange(firstPartyClient.clientId, "read", signedOut)).res.json();
+    const elsewhere = await (await exchange(publicClient.clientId, "read", other)).res.json();
+
+    // A rotation keeps the session, so the newer token is revoked too.
+    const rotatedA = await refresh(publicClient.clientId, appA.refresh_token);
+    expect(rotatedA.status).toBe(200);
+    const row = await RefreshToken.findByPk(sha256Hex(rotatedA.token));
+    expect(row?.sessionHash).toBe(signedOut);
+
+    // A's spent and current token, and B's.
+    expect(await RefreshTokenService.revokeBySession(signedOut)).toBe(3);
+
+    expect((await refresh(publicClient.clientId, rotatedA.token)).status).toBe(400);
+    expect((await refresh(firstPartyClient.clientId, appB.refresh_token)).status).toBe(400);
+    expect((await refresh(publicClient.clientId, elsewhere.refresh_token)).status).toBe(200);
+  });
+
+  it("issues the code in the identity session the user is signed in with", async () => {
+    const sessionHash = sha256Hex(`session-${randomUUID()}`);
+    const validated = await AuthorizationService.validateAuthorizeRequest({
+      response_type: "code",
+      client_id: firstPartyClient.clientId,
+      redirect_uri: REDIRECT_URI,
+      scope: "openid read",
+      state: "s",
+      code_challenge: pkce().challenge,
+      code_challenge_method: "S256",
+    });
+    if ("redirectUrl" in validated) throw new Error("request should be valid");
+    const decision = await AuthorizationService.decide(validated, userId, "/x", "x=1", sessionHash);
+    const code = new URL(decision.redirectUrl).searchParams.get("code")!;
+    const row = await AuthorizationCode.findByPk(sha256Hex(code));
+    expect(row?.sessionHash).toBe(sessionHash);
   });
 
   describe("authorization decisions", () => {

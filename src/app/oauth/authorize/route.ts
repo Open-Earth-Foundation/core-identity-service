@@ -27,6 +27,7 @@ export const GET = apiHandler(async (req) => {
     // Root-relative, so the login page can only send the user back here.
     `${url.pathname}${url.search}`,
     url.searchParams.toString(),
+    session?.session.sessionHash ?? null,
   );
   return redirectTo(req, decision.redirectUrl);
 });

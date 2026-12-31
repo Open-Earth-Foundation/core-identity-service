@@ -20,6 +20,8 @@ export interface IssueCodeParams {
   codeChallenge: string;
   scope: string;
   nonce?: string | null;
+  /** The identity session the user approved in. Its end revokes the tokens. */
+  sessionHash?: string | null;
 }
 
 export interface RedeemCodeParams {
@@ -63,6 +65,7 @@ export default class AuthorizationCodeService {
       scope: params.scope,
       nonce: params.nonce ?? null,
       familyId: randomUUID(),
+      sessionHash: params.sessionHash ?? null,
       expires: new Date(
         Date.now() + AUTHORIZATION_CODE_LIFETIME_SECONDS * 1000,
       ),

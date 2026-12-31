@@ -49,7 +49,7 @@ export const GET = apiHandler(async (req) => {
  * checked again from scratch, because the browser could send anything.
  */
 export const POST = apiHandler(async (req) => {
-  const { userId } = await SessionService.requireUser();
+  const { userId, session } = await SessionService.requireUser();
 
   const body = consentRequest.parse(await req.json());
   const jar = await cookies();
@@ -74,6 +74,7 @@ export const POST = apiHandler(async (req) => {
   const { redirectUrl } = await AuthorizationService.issueCode(
     validated,
     userId,
+    session.sessionHash,
   );
   return NextResponse.json(
     { redirectUrl },
